@@ -132,6 +132,44 @@ document.addEventListener('click', event => {
   });
 });
 
+// Company Name Entity copy: text feedback plus a fallback for non-HTTPS pages.
+document.addEventListener('click', event => {
+  const button = event.target.closest('.name-copy');
+  if (!button) return;
+  event.preventDefault();
+  const text = button.dataset.copyName || '';
+  const fallback = () => {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.top = '-1000px';
+    document.body.appendChild(area);
+    try {
+      area.select();
+      return document.execCommand('copy');
+    } catch (error) {
+      return false;
+    } finally {
+      area.remove();
+    }
+  };
+  const done = () => {
+    button.textContent = 'Copied!';
+    button.classList.add('copied');
+    clearTimeout(button._copyTimer);
+    button._copyTimer = setTimeout(() => {
+      button.textContent = 'Copy';
+      button.classList.remove('copied');
+    }, 1500);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(done).catch(() => { if (fallback()) done(); });
+  } else if (fallback()) {
+    done();
+  }
+});
+
 // Recently viewed agents: kept in this browser only, per signed-in user, and cleared on sign-out.
 // Opening a link still goes through the server's access check.
 (() => {

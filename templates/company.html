@@ -47,7 +47,7 @@
       {% for f in g.fields %}
       <tr class="xl-field{% if f.value.empty %} is-empty{% endif %}" data-row data-in="{{gid}}">
         <th scope="row" data-cell class="field-label">{{f.label}}</th>
-        <td class="kind-{{f.kind}}" data-cell>{{ value(f.value) }}</td>
+        <td class="kind-{{f.kind}}" data-cell>{{ value(f.value) }}{% if s.id=='general' and f.key=='company_name' and not f.value.empty %}<button type="button" class="name-copy" data-copy-name="{{ f.value.text }}" aria-label="Copy company name">Copy</button>{% endif %}</td>
       </tr>
       {% endfor %}
       {% endfor %}

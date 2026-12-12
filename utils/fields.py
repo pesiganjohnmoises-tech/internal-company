@@ -23,7 +23,7 @@ EXTRA_SECTIONS={"agentidfinal":"general","alias":"general","agentstatus":"genera
                 "kgsales":"contact","pcsales":"contact","tisales":"contact","kwsales":"contact",
                 "paymentterms":"payment","networkexpiry":"payment","kycstatus":"payment","mappingstatus":"payment"}
 # Cards within a section, in display order; fields not listed follow in workbook order under "Other details".
-SECTION_GROUPS={"general":[("Agent",["x_agentidfinal","x_alias","company_name"]),("Location",["country","state","city"])],
+SECTION_GROUPS={"general":[("Agent",["company_name","x_alias"]),("Location",["country","state","city"])],
                 "contact":[],
                 "payment":[("Payment",["x_paymentterms","network","x_networkexpiry","address","city_state","x_kycstatus","x_mappingstatus"])]}
 # Agent Status stays in the company header; Source of Agent stays in the contact rows.

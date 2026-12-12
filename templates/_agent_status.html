@@ -1,0 +1,5 @@
+{# Shared Agent Status styling. Import this macro wherever the header is rendered. #}
+{% macro agent_status_class(value) -%}
+{%- set key=(value|string).split()|join(' ')|lower -%}
+{%- if key=='active' %}status-active{% elif key=='inactive' %}status-inactive{% elif key=='blacklisted' %}status-blacklisted{% endif -%}
+{%- endmacro %}

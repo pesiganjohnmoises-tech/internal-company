@@ -597,7 +597,7 @@ check("company: Source of Agent and Notes columns follow Street address, shown e
 check("company: General information, Contact information, Payment term tabs in that order",tabs[:3]==["general","contact","payment"])
 check("company: contacts table sits on the Contact information sheet",h.index('id="sec-contact"')<h.index('id="sec-contacts"')<h.index('id="sec-payment"'))
 gen=h[h.index('id="sec-general"'):h.index('id="sec-contact"')]; pay=h[h.index('id="sec-payment"'):]
-check("company: general sheet rows follow the requested order",[l for l in re.findall(r'class="field-label">([^<]*)<',gen)][:7]==["Agent ID Final","Alias","Company Name Entity","Country","State","City","Agent Status"])
+check("company: general sheet shows only Agent and Location",[l for l in re.findall(r'class="field-label">([^<]*)<',gen)][:6]==["Agent ID Final","Alias","Company Name Entity","Country","State","City"] and "Agent Status" not in re.findall(r'class="field-label">([^<]*)<',gen) and "Source of Agent" not in re.findall(r'class="field-label">([^<]*)<',gen))
 check("company: payment sheet columns follow the requested order",re.findall(r'class="field-label">([^<]*)<',pay)[:6]==["Payment Terms","Network","Network Expiry","City and state","KYC Status","Mapping Status"])
 check("company: payment has one row per contact",pay.count('class="xl-payment-row')==q("SELECT COUNT(*) FROM contacts WHERE company_id=?",st_id))
 check("company: every tab has its panel",len(tabs)==h.count('role="tabpanel"'))

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_fields.html" import value %}{% from "_icons.html" import icon %}
-{% from "_summary.html" import expiry_summary %}
+{% from "_summary.html" import expiry_summary %}{% from "_agent_status.html" import agent_status_class %}
 {% block wrap_class %} wrap-wide{% endblock %}
 {% block title %}{{company.company_name if 'company_name' in fields or user.role in ('ADMIN','FULL_ACCESS') else 'Record'}} · Directory{% endblock %}
 {% block content %}
@@ -15,6 +15,9 @@
     <div class="company-title">
       <p class="eyebrow"><span class="cc">{{code}}</span> {{company.country}}{% if agent_id %} · <span class="ref">{{agent_id}}</span>{% endif %}</p>
       <h1>{{company.company_name if can_name else 'Company record'}}</h1>
+      {% set agent_status=h.x_agentstatus %}
+      {% set agent_class=agent_status_class(agent_status.value.text) if agent_status else '' %}
+      <p class="company-agent">{% if agent_class %}<span class="status-item {{agent_class}}">{{agent_status.value.text}}</span>{% elif agent_status %}{{agent_status.value.text}}{% else %}Not set{% endif %}</p>
       {% if h.x_alias %}<p class="company-alias">Also known as {{h.x_alias.value.text}}</p>{% endif %}
     </div>
     {% if user.role=='ADMIN' %}
@@ -26,7 +29,9 @@
     {% for key,label in sales_labels.items() %}
     {% if key in by and not by[key].value.empty %}<div><dt>{{label}}:</dt><dd>{{by[key].value.text}}</dd></div>{% endif %}
     {% endfor %}
-    {% if detail.expiry_summary %}<div><dt>Network:</dt><dd>{{expiry_summary(detail.expiry_summary,show_label=False)}}</dd></div>{% endif %}
+    {% if detail.expiry_summary %}<div><dt>Network:</dt><dd>{{expiry_summary(detail.expiry_summary,show_label=False)}}</dd></div>
+    {% elif h.network %}<div><dt>Network:</dt><dd>{{h.network.value.text}}</dd></div>{% endif %}
+    {% if h.x_paymentterms %}<div><dt>Payment Term:</dt><dd>{{h.x_paymentterms.value.text}}</dd></div>{% endif %}
   </dl>
 </header>
 
@@ -56,28 +61,10 @@
     {% for s in detail.sections %}<a class="sheet-tab" role="tab" id="tab-{{s.id}}" href="#sec-{{s.id}}" aria-controls="sec-{{s.id}}">{{s.title}} <span class="tab-count">{% if s.id in ('contact','payment') %}{{detail.contacts|length}}{% else %}{{s.filled}}/{{s.fields|length}}{% endif %}</span></a>{% endfor %}
   </div>
 
-  <div class="sheet-toolbar">
-    <label class="sheet-filter">{{icon('search',16)}}<span class="sr-only">Filter this sheet</span>
-      <input type="search" id="sheet-filter" placeholder="Filter this sheet…" autocomplete="off">
-    </label>
-    <label class="sheet-toggle" id="hide-empty-wrap"><input type="checkbox" id="hide-empty"> Hide empty rows</label>
-    {% if detail.contacts|length>1 %}
-    <label class="contact-sort" id="contact-sort-wrap">Order contacts
-      <select id="contact-sort">
-        <option value="index">As in the workbook</option>
-        <option value="name">Name A–Z</option>
-        <option value="type">Contact type</option>
-      </select>
-    </label>
-    {% endif %}
-    <span class="sheet-status" id="sheet-status" role="status" aria-live="polite"></span>
-    <button type="button" class="secondary sheet-copy" id="sheet-copy" title="Copy what is shown; paste straight into Excel">{{icon('copy',15)}} <span>Copy</span></button>
-  </div>
-
   <div class="detail-sections">
     {% for s in detail.sections %}
     <section class="sheet-panel detail-card{{' contacts-section' if s.id=='contact'}}" id="sec-{{s.id}}" role="tabpanel" aria-labelledby="tab-{{s.id}}">
-      <h2 class="sheet-caption" id="sec-{{s.id}}-title">{{s.title}} <span class="section-count">{% if s.id=='payment' %}{{s.rows|length}} rows{% else %}{{s.filled}} of {{s.fields|length}} provided{% endif %}</span></h2>
+      <h2 class="sheet-caption" id="sec-{{s.id}}-title">{{s.title}}{% if s.id!='contact' %} <span class="section-count">{% if s.id=='payment' %}{{s.rows|length}} rows{% else %}{{s.filled}} of {{s.fields|length}} provided{% endif %}</span>{% endif %}</h2>
       {% if s.id=='payment' %}
       <div class="xl-scroll">
         <table class="xl-grid xl-payment" data-copy-block aria-labelledby="sec-payment-title">

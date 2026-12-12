@@ -163,6 +163,10 @@ select option{background:var(--surface);color:var(--ink)}
 .status-item{display:inline-flex;align-items:center;gap:6px}
 .status-item::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;flex-shrink:0}
 .tone-good{color:var(--good)}.tone-warn{color:var(--warn)}.tone-bad{color:var(--bad)}.tone-neutral{color:var(--neutral)}
+.status-active{color:#2e7d32}.status-inactive{color:#ef6c00}.status-blacklisted{color:#c62828}
+:root[data-theme="dark"] .status-active{color:var(--good)}
+:root[data-theme="dark"] .status-inactive{color:var(--warn)}
+:root[data-theme="dark"] .status-blacklisted{color:var(--bad)}
 
 /* ---------- Notices ---------- */
 .notice{display:block;margin:0 0 16px;padding:11px 14px;border:1px solid transparent;border-radius:var(--r-sm);font-size:13.5px;line-height:1.5}
@@ -261,7 +265,7 @@ td.nowrap,.nowrap{white-space:nowrap;overflow-wrap:normal}
 .company-title{min-width:0;flex:1 1 420px}
 .company-title .eyebrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:var(--muted);letter-spacing:.4px;text-transform:none;font-size:12.5px}
 .company-title h1{font:700 clamp(22px,2.8vw,28px)/1.2 var(--font-head);letter-spacing:-.02em;margin:6px 0 4px;overflow-wrap:anywhere}
-.company-alias{margin:0 0 6px;font-size:13px;color:var(--muted)}
+.company-alias,.company-agent{margin:0 0 6px;font-size:13px;color:var(--muted)}
 .company-title .status-line{margin-top:8px}
 .admin-meta{margin:2px 0 0;font:12px var(--mono);color:var(--muted);background:var(--surface-2);border:1px solid var(--line-2);border-radius:var(--r-sm);padding:5px 9px}
 .key-facts{display:flex;flex-wrap:wrap;gap:10px 0;margin:16px 0 0;padding-top:14px;border-top:1px solid var(--line-2)}
@@ -281,14 +285,6 @@ td.nowrap,.nowrap{white-space:nowrap;overflow-wrap:normal}
 .sheet-tab:hover{background:var(--surface);color:var(--brand)}
 .sheet-tab[aria-selected="true"]{background:var(--surface);border-color:var(--line);color:var(--brand);box-shadow:inset 0 3px 0 var(--brand)}
 .tab-count{padding:0 6px;border-radius:4px;background:var(--neutral-bg);color:var(--muted);font-size:11.5px;font-weight:600}
-.sheet-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-bottom:0}
-.sheet-filter{display:flex;align-items:center;gap:8px;flex:0 1 320px;min-width:200px;height:34px;padding:0 10px;border:1px solid var(--input-line);border-radius:var(--r-sm);background:var(--surface);color:var(--faint)}
-.sheet-filter:focus-within{border-color:var(--brand);box-shadow:var(--ring)}
-.sheet-filter input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:13px var(--font);color:var(--ink)}
-.sheet-toggle,.contact-sort{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-2);cursor:pointer}
-.sheet-toggle[hidden],.contact-sort[hidden]{display:none}
-.contact-sort select{height:32px;padding:0 8px;border:1px solid var(--input-line);border-radius:var(--r-sm);background:var(--surface);color:var(--ink);font:13px var(--font)}
-.sheet-status{font-size:12.5px;color:var(--muted)}
 .sheet-copy{margin-left:auto;min-height:32px;padding:0 12px;font-size:12.5px}
 .sheet-copy.copied{color:var(--good);border-color:var(--good)}
 .detail-sections{padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:0 0 var(--r) var(--r);box-shadow:var(--shadow-sm)}
@@ -326,6 +322,8 @@ td.nowrap,.nowrap{white-space:nowrap;overflow-wrap:normal}
 /* Header row (row 1): bold, tinted, like a formatted Excel header. */
 .xl-grid .xl-head>th{background:var(--brand-50);color:var(--ink);font-weight:700}
 .sheet-panel>.xl-title:first-child{margin-top:0}
+/* Tabbed view hides the sheet caption; Contacts is then the first visible item. */
+.workbook.is-tabbed .contacts-section>.xl-title{margin-top:0}
 .xl-grid .xl-group>th{padding:5px 10px;background:var(--surface-2);color:var(--muted);font:700 11px var(--font);letter-spacing:.5px;text-transform:uppercase}
 .xl-grid td a{margin-right:8px;text-decoration:none}
 .xl-grid td a:hover{text-decoration:underline}
@@ -363,7 +361,6 @@ td.nowrap,.nowrap{white-space:nowrap;overflow-wrap:normal}
 /* On desktop, only the compact tables have a frame; avoid a page-wide empty sheet. */
 @media(min-width:721px){
   .wrap.wrap-wide:has(> .company-header){max-width:1400px;padding-left:20px;padding-right:20px}
-  .workbook .sheet-toolbar{border-bottom:1px solid var(--line);border-radius:0 0 var(--r) var(--r)}
   .workbook .detail-sections{padding:12px 0;background:transparent;border:0;border-radius:0;box-shadow:none}
   .workbook .sheet-panel{width:fit-content;max-width:100%}
 }
@@ -603,7 +600,6 @@ tr.row-flag td{background:var(--warn-bg)}
   .sheet-tabs{top:0;position:static;padding:4px 4px 0}
   .sheet-tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
   .sheet-tab{flex-direction:column;gap:2px;padding:7px 6px;font-size:13px;line-height:1.25;white-space:normal;text-align:center}
-  .sheet-filter{flex:1 1 100%}
   .detail-sections{padding:8px}
   .xl-scroll{width:100%}
   .xl-grid .field-label{min-width:110px}
@@ -615,7 +611,6 @@ tr.row-flag td{background:var(--warn-bg)}
   .xl-grid.xl-payment tr[data-row]>td{display:grid;grid-template-columns:110px minmax(0,1fr);gap:8px;padding:6px 0;border:0;width:auto;min-width:0;text-align:left;overflow-wrap:anywhere}
   .xl-payment td.kind-address>span{max-width:none}
   .xl-payment tr[data-row]>td::before{content:attr(data-label);color:var(--muted);font-weight:600}
-  .workbook.hide-empty .xl-payment td.is-empty{display:none!important}
   /* Contacts stack on phones: each row becomes a block of "Label  value" lines. */
   .xl-contacts,.xl-contacts tbody{display:block}
   .xl-grid.xl-contacts{width:100%}
@@ -628,7 +623,6 @@ tr.row-flag td{background:var(--warn-bg)}
   .xl-contacts tr.xl-contact-row>td{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;padding:4px 0;border:0;background:none}
   .xl-contacts tr.xl-contact-row>td::before{content:attr(data-label);color:var(--muted);font-size:12px;font-weight:600}
   .xl-contacts tr.xl-contact-row>td.xl-c-name{font-size:14px}
-  .workbook.hide-empty .xl-contacts td.is-empty{display:none!important}
   .xl-contacts tbody tr:hover>td{background:none}
   .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
   .dash-grid,.import-grid,.form-grid{grid-template-columns:1fr}

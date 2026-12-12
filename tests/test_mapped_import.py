@@ -121,7 +121,7 @@ aero=con.execute("SELECT * FROM companies WHERE company_name LIKE 'Aerotrans%' A
 src=json.loads(aero["source_data"])
 check("new company stored like the standard import",aero["city"] and aero["network"] and "State" in src and "KG Sales" in src and "Notes" in src)
 h=adm.get(f"/company/{aero['id']}").data.decode()
-check("company page renders the imported record",">Notes<" in h and 'class="field-label">Kargosmart Sales<' in h)
+check("company page renders the imported record",">Notes<" in h and "Kargosmart Sales:" in h)
 d=build_company_detail(con.execute("SELECT co.*,cn.name country FROM companies co JOIN countries cn ON cn.id=co.country_id WHERE co.id=?",(aero["id"],)).fetchone(),con.execute("SELECT * FROM contacts WHERE company_id=?",(aero["id"],)).fetchall(),lambda k: k not in A.SALES_FIELDS)
 check("sales columns still follow sales permissions",not any(f["key"] in A.SALES_FIELDS for s_ in d["sections"] for f in s_["fields"]))
 check("search finds an imported company",b"Aerotrans" in adm.get("/search?q=Aerotrans").data)

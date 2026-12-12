@@ -73,8 +73,7 @@ class PaymentFieldsTest(unittest.TestCase):
         self.assertEqual(address['value']['text'],'First floor, Street, City, State')
         self.assertEqual(detail['contacts'][0]['by_key']['address']['value']['text'],raw)
         contact_section=next(s for s in detail['sections'] if s['id']=='contact')
-        company_address=next(f for f in contact_section['fields'] if f['key']=='address')
-        self.assertEqual(company_address['value']['text'],raw)
+        self.assertFalse(any(f['key']=='address' for f in contact_section['fields']))
         self.assertEqual(contact['address'],raw)
 
     def test_template_escaping_and_empty_display(self):

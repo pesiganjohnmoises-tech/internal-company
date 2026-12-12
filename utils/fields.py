@@ -23,10 +23,13 @@ EXTRA_SECTIONS={"agentidfinal":"general","alias":"general","agentstatus":"genera
                 "kgsales":"contact","pcsales":"contact","tisales":"contact","kwsales":"contact",
                 "paymentterms":"payment","networkexpiry":"payment","kycstatus":"payment","mappingstatus":"payment"}
 # Cards within a section, in display order; fields not listed follow in workbook order under "Other details".
-SECTION_GROUPS={"general":[("Agent",["x_agentidfinal","x_alias","company_name"]),("Location",["country","state","city"]),
-                           ("Status",["x_agentstatus","x_sourceofagent"])],
-                "contact":[("Sales team",["x_kgsales","x_pcsales","x_tisales","x_kwsales"]),("Company address",["address"])],
+SECTION_GROUPS={"general":[("Agent",["x_agentidfinal","x_alias","company_name"]),("Location",["country","state","city"])],
+                "contact":[],
                 "payment":[("Payment",["x_paymentterms","network","x_networkexpiry","address","city_state","x_kycstatus","x_mappingstatus"])]}
+# Agent Status stays in the company header; Source of Agent stays in the contact rows.
+GENERAL_HIDDEN_FIELDS={"x_agentstatus","x_sourceofagent"}
+# The Contact Information tab starts with the Contacts table; these fields stay in the header/other tabs.
+CONTACT_HIDDEN_FIELDS={"x_kgsales","x_pcsales","x_tisales","x_kwsales","address"}
 PAYMENT_FIELDS=[("x_paymentterms","Payment Terms"),("network","Network"),("x_networkexpiry","Network Expiry"),
                 ("address","Street address"),("city_state","City and state"),("x_kycstatus","KYC Status"),("x_mappingstatus","Mapping Status")]
 EXPIRY_SOON_DAYS=90  # expiry within this many days is flagged (company page, results, admin overview)
@@ -150,9 +153,11 @@ def build_company_detail(company,contacts,can_view):
     heads=dict(cols)
     contact_cols+=[(k,heads.get(k,h)) for k,h in CONTACT_EXTRA if can_view(k)]
     def company_value(k,h): return source.get(h) if k.startswith("x_") else company[k]
+    company_fields={k:field(k,h,company_value(k,h)) for k,h in company_cols}
     sections=[]
     for sid,title in SECTIONS:
-        fields=[field(k,h,company_value(k,h)) for k,h in company_cols if section_for(k)==sid]
+        hidden=GENERAL_HIDDEN_FIELDS if sid=="general" else CONTACT_HIDDEN_FIELDS if sid=="contact" else set()
+        fields=[company_fields[k] for k,h in company_cols if section_for(k)==sid and k not in hidden]
         if sid=="payment":
             fields=[field(k,label,None) for k,label in PAYMENT_FIELDS
                     if ((can_view("city") or can_view("state")) if k=="city_state" else can_view(k))]
@@ -166,7 +171,9 @@ def build_company_detail(company,contacts,can_view):
         # The contact sheet also holds the contact cards, so it is kept even without company fields.
         if fields or sid=="contact": sections.append({"id":sid,"title":title,"fields":fields,"groups":groups,"filled":sum(not f["value"].get("empty") for f in fields)})
     by_key={f["key"]:f for s in sections for f in s["fields"]}
-    header={k:by_key[k] for k in ("x_agentidfinal","x_alias","x_agentstatus","network") if k in by_key and not by_key[k]["value"].get("empty")}
+    # Hidden Contact fields still feed the header sales line.
+    by_key.update({k:company_fields[k] for k in CONTACT_HIDDEN_FIELDS if k in company_fields})
+    header={k:company_fields[k] for k in ("x_agentidfinal","x_alias","x_agentstatus","network","x_paymentterms") if k in company_fields and not company_fields[k]["value"].get("empty")}
     if can_view("network") and not is_empty(company["network"]):
         header["network"]=field("network",heads.get("network","Network"),company["network"])
     payment_section=next((s for s in sections if s["id"]=="payment"),None)

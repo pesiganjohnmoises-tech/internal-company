@@ -9,19 +9,14 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
-// Company page: sheet tabs, filter, hide-empty rows, contact order and copy-as-TSV.
+// Company page: sheet tabs and contact copy-as-TSV.
 document.addEventListener('DOMContentLoaded', () => {
   const book = document.getElementById('workbook');
   if (!book) return;
   const tabs = [...book.querySelectorAll('.sheet-tab')];
   const panels = [...book.querySelectorAll('.sheet-panel')];
-  const filter = document.getElementById('sheet-filter');
-  const hideEmpty = document.getElementById('hide-empty');
-  const status = document.getElementById('sheet-status');
-  const copy = document.getElementById('sheet-copy');
   const contactsCopy = document.getElementById('contacts-copy');
   const contactsTable = document.getElementById('contact-cards');
-  const sortWrap = document.getElementById('contact-sort-wrap');
   // A cell's visible value: screen-reader text, the empty-value dash and buttons are left out.
   const cellText = cell => {
     const main = cell.cloneNode(true);
@@ -42,45 +37,6 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('resize', setTop);
   let active = [];
 
-  // A row stays when it matches; a group heading stays while any of its rows does.
-  // Field sheets have one field per row, the contacts sheet one contact per row.
-  const filterRows = (table, terms, noun) => {
-    let shown = 0;
-    const rows = [...table.querySelectorAll('tr[data-row]')];
-    rows.forEach(row => {
-      const keep = terms.every(t => row.textContent.toLowerCase().includes(t)) && !(hideEmpty.checked && row.classList.contains('is-empty'));
-      row.hidden = !keep;
-      if (keep) shown++;
-    });
-    table.querySelectorAll('tr[data-group]').forEach(g => {
-      g.hidden = !table.querySelector(`tr[data-in="${g.dataset.group}"]:not([hidden])`);
-    });
-    return [shown, rows.length, noun];
-  };
-
-  const refresh = () => {
-    const terms = filter.value.toLowerCase().split(/\s+/).filter(Boolean);
-    // Stacked contact rows (phones) also drop their empty cells.
-    book.classList.toggle('hide-empty', hideEmpty.checked);
-    const parts = [];
-    active.forEach(panel => {
-      let any = false, tables = 0;
-      panel.querySelectorAll('table.xl-grid').forEach(table => {
-        const r = filterRows(table, terms, table.classList.contains('xl-contacts') ? 'contact' : table.classList.contains('xl-payment') ? 'row' : 'field');
-        table.closest('.xl-scroll').hidden = r[0] === 0 && terms.length > 0;
-        if (r[0]) any = true;
-        tables++;
-        parts.push(r);
-      });
-      const empty = panel.querySelector('.empty-filter');
-      if (empty) empty.hidden = any || !tables;
-    });
-    const busy = terms.length || hideEmpty.checked;
-    status.textContent = busy ? parts.map(([s, t, k]) => `${s} of ${t} ${k}${t === 1 ? '' : 's'}`).join(' · ') : '';
-    copy.disabled = !parts.some(p => p[0]);
-    if (contactsCopy) contactsCopy.disabled = !contactsTable.querySelector('tr[data-row]:not([hidden])');
-  };
-
   const select = (tab, focus) => {
     tabs.forEach(t => {
       const on = t === tab;
@@ -89,12 +45,10 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     active = panels.filter(p => p.id === tab.getAttribute('aria-controls'));
     panels.forEach(p => { p.hidden = !active.includes(p); });
-    if (sortWrap) sortWrap.hidden = !active.some(p => p.querySelector('.xl-contacts'));
     // Keep the selected tab in view when the tab strip scrolls sideways (phones).
     const strip = tab.parentNode;
     if (tab.offsetLeft < strip.scrollLeft || tab.offsetLeft + tab.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = tab.offsetLeft - 8;
     if (focus) tab.focus();
-    refresh();
   };
 
   tabs.forEach(tab => tab.addEventListener('click', event => {
@@ -113,23 +67,8 @@ document.addEventListener('DOMContentLoaded', () => {
     select(tab, true);
     history.replaceState(null, '', tab.getAttribute('href'));
   });
-  filter.addEventListener('input', refresh);
-  hideEmpty.addEventListener('change', refresh);
 
-  // Contact order: as in the workbook, by name, or by contact type (empty types last).
-  const sort = document.getElementById('contact-sort');
-  if (sort) sort.addEventListener('change', () => {
-    const body = document.getElementById('contact-cards').tBodies[0];
-    const key = sort.value;
-    const by = row => key === 'index' ? '' : (row.dataset[key] || '');
-    [...body.querySelectorAll('tr[data-row]')].sort((a, b) => {
-      const x = by(a), y = by(b);
-      if (x !== y && (!x || !y)) return (!x) - (!y);
-      return x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' }) || a.dataset.index - b.dataset.index;
-    }).forEach(row => body.append(row));
-  });
-
-  // Copy what is shown as tab-separated text, which pastes into Excel as cells; a blank line separates tables. Rows follow the current filter and order.
+  // Copy what is shown as tab-separated text, which pastes into Excel as cells; a blank line separates tables.
   const tableLines = table => [...table.tBodies[0].rows].filter(r => !r.hidden && !r.classList.contains('xl-group'))
     .map(r => [...r.querySelectorAll(':scope > [data-cell]')].filter(c => !c.hidden).map(cellText).join('\t'));
   const copyText = (button, text) => navigator.clipboard.writeText(text).then(() => {
@@ -137,16 +76,6 @@ document.addEventListener('DOMContentLoaded', () => {
     label.textContent = 'Copied';
     button.classList.add('copied');
     setTimeout(() => { label.textContent = 'Copy'; button.classList.remove('copied'); }, 1400);
-  });
-  copy.addEventListener('click', () => {
-    if (!navigator.clipboard) return;
-    const blocks = [];
-    active.forEach(panel => panel.querySelectorAll('[data-copy-block]').forEach(table => {
-      if (table.closest('[hidden]')) return;
-      const lines = tableLines(table);
-      if (lines.length > 1) blocks.push(lines.join('\n'));
-    }));
-    copyText(copy, blocks.join('\n\n'));
   });
   // The contacts table on its own: header row plus one line per contact shown.
   if (contactsCopy) contactsCopy.addEventListener('click', () => {

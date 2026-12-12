@@ -343,7 +343,24 @@ td.nowrap,.nowrap{white-space:nowrap;overflow-wrap:normal}
 .xl-grid.xl-contacts{width:auto;table-layout:auto}
 .xl-contacts .xl-c-name{min-width:110px;max-width:180px}
 .xl-contacts td>.xl-v{display:block;max-width:200px}
-.xl-contacts .xl-c-email>.xl-v{max-width:230px}
+/* Email stays on one line and the column keeps room for the longest address plus its copy button. */
+.xl-contacts .xl-c-email,.xl-contacts .xl-head>th.xl-c-email{min-width:360px;white-space:nowrap}
+.xl-contacts .xl-c-email>.xl-v{max-width:none;white-space:nowrap;overflow-wrap:normal;word-break:normal}
+/* Compact columns keep a readable width; the frame scrolls instead of squeezing them. */
+.xl-contacts .xl-c-contact_type{min-width:95px}
+.xl-contacts .xl-c-job_position{min-width:150px}
+.xl-contacts .xl-c-phone{min-width:150px}
+.xl-contacts .xl-c-landline_no{min-width:140px}
+.xl-contacts .xl-c-city_state{min-width:150px}
+.xl-contacts .xl-c-x_paymentterms{min-width:110px}
+.xl-contacts .xl-c-network{min-width:90px}
+.xl-contacts .xl-c-x_networkexpiry{min-width:125px}
+.xl-contacts .xl-c-x_kycstatus{min-width:95px}
+.xl-contacts .xl-c-x_mappingstatus{min-width:110px}
+.xl-contacts .xl-c-x_sourceofagent{min-width:110px}
+.xl-contacts .xl-c-address{min-width:240px}
+.xl-contacts .xl-c-x_notes{min-width:200px}
+.xl-contacts .xl-c-admin{min-width:110px}
 .xl-contacts .xl-c-address>.xl-v{width:240px;max-width:280px}
 .xl-contacts .xl-c-x_notes>.xl-v{max-width:240px}
 /* Headers wrap only between words, and only when the column is too narrow for them. */
@@ -616,6 +633,8 @@ tr.row-flag td{background:var(--warn-bg)}
   .xl-grid.xl-contacts{width:100%}
   .xl-grid.xl-contacts td>.xl-v{width:auto;max-width:none}
   .xl-contacts .xl-c-name{min-width:0;max-width:none}
+  .xl-contacts td.xl-c-email{min-width:0}
+  .xl-contacts td.xl-c-email>.xl-v{overflow-x:auto}
   .xl-contacts colgroup,.xl-contacts thead,.xl-contacts .xl-head{display:none}
   .xl-contacts tr.xl-contact-row{display:block;position:relative;padding:8px 12px;border-bottom:1px solid var(--grid-frame)}
   .xl-contacts tr.xl-contact-row[hidden]{display:none}

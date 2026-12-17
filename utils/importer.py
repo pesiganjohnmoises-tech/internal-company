@@ -12,7 +12,7 @@ ALIASES={
 "job_position":["job position","jobposition","position","title","designation"],
 "email":["email","e-mail","email address"],"phone":["phone","mobile","telephone","tel"],
 "landline_no":["landline no","landline","landline number"],
-"city":["city","town"],"state":["state","province","region"],
+"city":["city","town","head office"],"state":["state","province","region"],
 "address":["address","street","street address","company address","office address","streetaddress"]
 }
 REQUIRED={"company_name"}

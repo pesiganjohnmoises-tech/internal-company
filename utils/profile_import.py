@@ -54,6 +54,8 @@ def check_profile(p):
     for c in cols:
         if not c.get("header"): raise ValueError(f"Profile {p.get('name')}: a column has no header")
         if c.get("field") and c["field"] not in FIELDS: raise ValueError(f"Profile {p['name']}: unknown field {c['field']!r}")
+        if c.get("convert") is not None and not isinstance(c["convert"],dict):
+            raise ValueError(f"Profile {p['name']}: {c['header']!r} convert must be a value-to-value object")
     fields=[c["field"] for c in cols if c.get("field")]
     if len(fields)!=len(set(fields)): raise ValueError(f"Profile {p['name']}: a field is mapped twice")
     if not any(c.get("field")=="company_name" and c.get("required") for c in cols):
@@ -97,6 +99,13 @@ def merge_source(old,new):
     for k,v in json.loads(new).items():
         if not is_empty(v) or k not in rec: rec[k]=v
     return json.dumps(rec,ensure_ascii=False)
+def convert_value(column,value):
+    """Apply a profile column's optional value conversion (e.g. Done→Y, Pending→N).
+    Values that do not match a configured key, including blanks, are kept exactly as written."""
+    mapping=column.get("convert") or {}
+    if not mapping or is_empty(value): return value
+    key=str(value).strip().casefold()
+    return next((new for old,new in mapping.items() if str(old).strip().casefold()==key),value)
 
 # ---------- Analysis (read-only) ----------
 def analyze(path,db_path,profile,mode="add",fill_down=False,skip_invalid=False):
@@ -155,9 +164,10 @@ def analyze(path,db_path,profile,mode="add",fill_down=False,skip_invalid=False):
         get=lambda h: (row[index[h]] if h in index and index[h]<len(row) else None)
         vals={}
         for h,c in cols.items():
-            if c.get("field")=="agent_id": vals["agent_id"]=agent_id_value(get(h))
-            elif c.get("field"): vals[c["field"]]=clean(get(h))
-        src={h:raw_value(get(h)) for h in stored}
+            v=convert_value(c,get(h))
+            if c.get("field")=="agent_id": vals["agent_id"]=agent_id_value(v)
+            elif c.get("field"): vals[c["field"]]=clean(v)
+        src={h:raw_value(convert_value(cols[h],get(h))) for h in stored}
         errs=[]; warns=[]
         if not vals.get("company_name"):
             if fill_down and last:

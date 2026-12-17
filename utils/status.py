@@ -40,7 +40,7 @@ def search_status(source_data,contacts,can_view,today=None):
     if can_view("x_agentstatus") and not is_empty(status):
         label=str(status).strip()
         flags.append({"text":label,"tone":tone(label),"kind":"agent"})
-    if can_view("x_kycstatus") and str(row.get("kycstatus") or "").strip().casefold()=="pending":
+    if can_view("x_kycstatus") and str(row.get("kycstatus") or "").strip().casefold() in ("pending","n"):
         flags.append({"text":"KYC Pending","tone":"warn","kind":"kyc"})
     expiry=nearest_expiry(contacts,can_view,today)
     if expiry:

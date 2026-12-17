@@ -109,7 +109,7 @@
       {% set f=c.by_key.get(key) %}
       {% if not f and prow %}{% set f=prow.fields|selectattr('key','equalto',key)|first %}{% endif %}
       {% if f %}
-      <td class="xl-c-{{key}} kind-{{f.kind}}{{' is-empty' if f.value.empty}}" data-cell data-label="{{label}}"><span class="xl-v">{{ value(f.value) }}{% if f.kind in ('email','phone') and not f.value.empty %}<button type="button" class="icon-btn" data-copy="{{f.value.links|map('first')|join(', ') if f.value.links else f.value.text}}" aria-label="Copy {{label|lower}} of {{c.name}}">{{icon('copy',13)}}</button>{% endif %}</span></td>
+      <td class="xl-c-{{key}} kind-{{f.kind}}{{' is-empty' if f.value.empty}}" data-cell data-label="{{label}}"><span class="xl-v">{{ value(f.value) }}{% if not f.value.empty and (f.kind in ('email','phone') or key in ('city_state','address')) %}<button type="button" class="icon-btn" data-copy="{{f.value.links|map('first')|join(', ') if f.value.links else f.value.text}}" aria-label="Copy {{label|lower}} of {{c.name}}">{{icon('copy',13)}}</button>{% endif %}</span></td>
       {% else %}
       <td class="xl-c-{{key}} is-empty" data-cell data-label="{{label}}"><span class="xl-v">{{ value({'empty': true}) }}</span></td>
       {% endif %}
@@ -129,7 +129,7 @@
             {% for c in detail.contacts %}{% set t=c.by_key.get('contact_type') %}{% set prow=pay_rows.get(c.id) %}
             <tr class="xl-contact-row" data-row data-index="{{loop.index0}}" data-name="{{c.name}}" data-type="{{t.value.text if t and not t.value.empty else ''}}">
               {% for k,label in type_cols %}{{ contact_cell(c,k,label,prow) }}{% endfor %}
-              {% if name_col %}<td class="xl-c-name" data-cell data-label="Name"><strong{% if not c.named %} class="unnamed"{% endif %}>{{c.name}}</strong></td>{% endif %}
+              {% if name_col %}<td class="xl-c-name" data-cell data-label="Name"><span class="xl-v"><strong{% if not c.named %} class="unnamed"{% endif %}>{{c.name}}</strong>{% if c.named %}<button type="button" class="icon-btn" data-copy="{{c.name}}" aria-label="Copy name of {{c.name}}">{{icon('copy',13)}}</button>{% endif %}</span></td>{% endif %}
               {% for k,label in cols %}{{ contact_cell(c,k,label,prow) }}{% endfor %}
               {% if notes %}
               <td class="xl-c-admin{{' is-empty' if not c.source_row}}" data-cell data-label="Admin"><span class="xl-v">{% if c.source_row %}<span class="cell-sub">Source row {{c.source_row}}</span>{% endif %}</span></td>

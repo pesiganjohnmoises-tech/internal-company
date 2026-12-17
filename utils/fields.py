@@ -44,8 +44,8 @@ EMPTY={"","none","null","nan","nat"}
 EMAIL=re.compile(r"[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+")
 URL=re.compile(r"^(https?://|www\.)\S+$",re.I)
 DATE_FORMATS=("%d-%b-%Y","%d-%B-%Y","%b %d, %Y","%B %d, %Y","%d %b %Y","%Y-%m-%d","%d/%m/%Y")
-TONES={"good":{"active","approved","verified","completed","done","yes","mapped"},
-       "warn":{"pending","in progress","under review","on hold"},
+TONES={"good":{"active","approved","verified","completed","done","yes","y","mapped"},
+       "warn":{"pending","in progress","under review","on hold","n","no"},
        "bad":{"inactive","rejected","suspended","blocked","terminated","expired"}}
 
 def load(raw):

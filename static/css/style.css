@@ -573,6 +573,11 @@ td.nowrap,.nowrap{white-space:nowrap;overflow-wrap:normal}
 .text-bad{color:var(--bad)}
 .mapping-table td{min-width:90px}
 .mapping-table td:nth-child(4){min-width:190px}
+.template-builder select{display:block;width:100%;min-width:230px;height:36px;padding:0 30px 0 9px;border:1px solid var(--input-line);border-radius:var(--r-sm);background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23667784' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 9px center;font:13px var(--font);color:var(--ink)}
+.mapping-table.template-builder td:last-child{min-width:150px}
+.mapping-builder .form-grid{margin-bottom:6px}
+.mapping-builder .field-help{margin:0 0 12px}
+.mapping-builder .save-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
 .save-actions .primary:disabled{opacity:.45;cursor:not-allowed}
 .mapping-table td:last-child{min-width:260px;font-size:12.5px;color:var(--ink-2)}
 tr.row-flag td{background:var(--warn-bg)}

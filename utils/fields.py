@@ -3,14 +3,13 @@
 Sections are built from the XLSX columns captured at import (companies/contacts.source_data),
 in workbook order. Columns the importer maps to database columns (importer.ALIASES) keep that
 mapping and read the database value; every other column is shown under its original header.
-A new XLSX column appears automatically, under "Additional information" unless it is listed
-in EXTRA_SECTIONS.
+A new XLSX column is only shown when it is listed in EXTRA_SECTIONS (or mapped to a field).
 """
 import re, json
 from datetime import datetime, date, timezone, timedelta
 from utils.importer import column_map, norm
 
-SECTIONS=[("general","General information"),("contact","Contact information"),("payment","Payment term"),("additional","Additional information")]
+SECTIONS=[("general","General information"),("contact","Contact information"),("payment","Payment term")]
 # Columns describing the person on a row; everything else describes the company.
 CONTACT_FIELDS=("name","contact_type","job_position","email","phone","landline_no","address")
 # Order of the contact rows on the company page (Name is placed by the template, after Contact Type).
@@ -20,10 +19,11 @@ CONTACT_EXTRA=[("x_sourceofagent","Source of Agent"),("x_notes","Notes")]
 MAPPED_SECTIONS={"company_name":"general","country":"general","state":"general","city":"general","address":"contact","network":"payment"}
 # Unmapped XLSX columns keyed by norm(header).
 EXTRA_SECTIONS={"agentidfinal":"general","alias":"general","agentstatus":"general","sourceofagent":"general",
+                "branches":"general","website":"general",
                 "kgsales":"contact","pcsales":"contact","tisales":"contact","kwsales":"contact",
                 "paymentterms":"payment","networkexpiry":"payment","kycstatus":"payment","mappingstatus":"payment"}
 # Cards within a section, in display order; fields not listed follow in workbook order under "Other details".
-SECTION_GROUPS={"general":[("Agent",["company_name","x_alias"]),("Location",["country","state","city"])],
+SECTION_GROUPS={"general":[("Agent",["company_name","x_alias"]),("Location",["country","state","city","x_branches","x_website"])],
                 "contact":[],
                 "payment":[("Payment",["x_paymentterms","network","x_networkexpiry","address","city_state","x_kycstatus","x_mappingstatus"])]}
 # Agent Status stays in the company header; Source of Agent stays in the contact rows.
@@ -152,7 +152,10 @@ def build_company_detail(company,contacts,can_view):
     contact_cols=[(k,h) for k,h in cols if k in CONTACT_FIELDS and k!="name"]
     heads=dict(cols)
     contact_cols+=[(k,heads.get(k,h)) for k,h in CONTACT_EXTRA if can_view(k)]
-    def company_value(k,h): return source.get(h) if k.startswith("x_") else company[k]
+    def company_value(k,h):
+        if k.startswith("x_"): return source.get(h)
+        if k=="city" and is_empty(company[k]): return source.get(h)
+        return company[k]
     company_fields={k:field(k,h,company_value(k,h)) for k,h in company_cols}
     sections=[]
     for sid,title in SECTIONS:

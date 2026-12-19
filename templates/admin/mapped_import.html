@@ -55,18 +55,19 @@
 <section class="admin-panel">
   <details {% if plan.mapping|selectattr('review')|list or plan.critical %}open{% endif %}>
     <summary><h2 class="inline-h2">Column mapping <span class="count">{{plan.mapping|length}}</span></h2></summary>
-    <p class="muted">Configured in <code>utils/import_profiles/{{profile.name}}.json</code>. Columns are matched by name, ignoring case, spaces and punctuation.</p>
+    <p class="muted">Configured in <code>{{'mapping_templates' if custom else 'utils/import_profiles'}}/{{profile.name}}.json</code>. Columns are matched by name, ignoring case, spaces and punctuation.{% if custom %} <a href="{{url_for('mapping_template_edit',name=profile.name)}}">Edit template</a>{% endif %}</p>
     <div class="table-wrap">
       <table class="mapping-table">
-        <thead><tr><th>Col</th><th>Excel column</th><th>System field</th><th>How it is used</th><th>Review</th></tr></thead>
+        <thead><tr><th>Col</th><th>Excel column</th><th>System field</th><th>How it is used</th><th>Sample values</th><th>Review</th></tr></thead>
         <tbody>
           {% for m in plan.mapping %}
-          <tr{% if m.unknown or not m.found %} class="row-flag"{% endif %}>
+          <tr{% if m.unknown or m.ignored or not m.found %} class="row-flag"{% endif %}>
             <td class="nowrap">{{m.letter or '—'}}</td>
             <td>{% if m.excel %}{{m.excel}}{% else %}<span class="badge bad">Not found</span> {{m.header}}{% endif %}</td>
             <td>{% if m.field %}<code>{{m.field}}</code>{% if m.required %} <span class="badge warn">required</span>{% endif %}{% elif m.stored %}<span class="muted">detail field</span>{% else %}<span class="muted">—</span>{% endif %}</td>
-            <td>{% if m.unknown %}Not imported{% elif m.field=='country' %}Checked: must be {{plan.country}}{% elif m.field %}Database column{% else %}Company page: “{{m.header}}”{% endif %}{% if m.check and m.check!='country' %}<span class="cell-sub">Checked as {{m.check}}</span>{% endif %}</td>
-            <td>{% if m.review %}<span class="badge warn">Review</span> {{m.review}}{% endif %}</td>
+            <td>{% if m.unknown and m.kept %}Kept in source record only (no database column){% elif m.unknown %}Not imported{% elif m.ignored %}Ignored{% elif m.field=='country' %}Checked: must be {{plan.country}}{% elif m.field %}Database column{% elif m.stored %}Company page: “{{m.header}}”{% else %}Not imported{% endif %}{% if m.check and m.check!='country' %}<span class="cell-sub">Checked as {{m.check}}</span>{% endif %}</td>
+            <td class="muted">{{m.samples|join('; ') if m.samples else '—'}}</td>
+            <td>{% if m.review %}<span class="badge {{'neutral' if m.unknown or m.ignored else 'warn'}}">{{'Note' if m.unknown or m.ignored else 'Review'}}</span> {{m.review}}{% endif %}</td>
           </tr>
           {% endfor %}
         </tbody>

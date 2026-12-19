@@ -40,10 +40,21 @@
     </form>
   </section>
 </div>
+<section class="admin-panel" id="mapping-templates">
+  <div class="section-head">
+    <h2>Column mapping templates</h2>
+    <div class="mapped-actions">
+      <a class="secondary small" href="{{url_for('mapping_templates')}}">Manage mapping templates</a>
+      <a class="primary small" href="{{url_for('mapping_template_new')}}">New mapping template</a>
+    </div>
+  </div>
+  <p class="muted">Templates map an Excel layout onto existing directory fields and detail columns. Built-in templates are read-only; admins can create, copy, edit and reuse custom templates without changing the database.</p>
+</section>
 {% for p in profiles %}
-<section class="admin-panel mapped-panel">
-  <h2>{{p.title}} <span class="count">mapped import</span></h2>
+<section class="admin-panel mapped-panel" id="template-{{p.name}}">
+  <h2>{{p.title}} <span class="count">mapped import</span>{% if p.name in builtin_names %} <span class="badge neutral">Built-in</span>{% else %} <span class="badge good">Custom</span>{% endif %}</h2>
   <p class="muted">{{p.description}} You review the column mapping, errors and every row before anything is saved.</p>
+  {% if p.name not in builtin_names %}<p class="muted"><a href="{{url_for('mapping_template_edit',name=p.name)}}">Edit template</a></p>{% endif %}
   <div class="mapped-actions">
     {% for f in profile_files[p.name] %}
     <form method="post" action="{{url_for('mapped_upload',profile=p.name)}}" data-busy="Checking…">

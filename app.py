@@ -284,14 +284,14 @@ def request_limits():
     if endpoint=="login" or (app.config["MFA_ENABLED"] and endpoint in ("login_mfa","account_mfa","account_mfa_qr","account_mfa_manage","user_mfa_reset")):
         limits=[("login-volume",client_ip(),app.config["SECURITY_RATE_LIMITS"]["login"],60)]
     else:
-        if endpoint not in ("search","company","admin_export","import_preview","import_seed","import_upload_confirm","mapped_upload","mapped_review","mapped_confirm","imports_page","upload_workbook"): return None
+        if endpoint not in ("search","company","admin_export","import_preview","import_seed","import_upload_confirm","mapped_upload","mapped_review","mapped_confirm","imports_page","upload_workbook","mapping_template_detect","mapping_template_save","mapping_template_delete"): return None
         u=current_user() if session.get("uid") else None
         if not u: return None
         if endpoint in ("search","company"): limits=[("directory-volume",u["id"],app.config["SECURITY_RATE_LIMITS"]["directory"],60)]
         elif endpoint=="upload_workbook" and request.method=="POST":
             limits=[("workbook-upload-volume",u["id"],app.config["SECURITY_RATE_LIMITS"]["import"],60)]
         elif endpoint=="admin_export" and u["role"]=="ADMIN": limits=[("export-volume",u["id"],app.config["SECURITY_RATE_LIMITS"]["export"],60)]
-        elif endpoint in ("import_preview","import_seed","import_upload_confirm","mapped_upload","mapped_review","mapped_confirm") or (endpoint=="imports_page" and request.method=="POST"):
+        elif endpoint in ("import_preview","import_seed","import_upload_confirm","mapped_upload","mapped_review","mapped_confirm","mapping_template_detect","mapping_template_save","mapping_template_delete") or (endpoint=="imports_page" and request.method=="POST"):
             if u["role"]!="ADMIN": return None
             limits=[("import-volume",u["id"],app.config["SECURITY_RATE_LIMITS"]["import"],60)]
         else: return None
@@ -1366,9 +1366,10 @@ def imports_page():
             GROUP BY cn.id ORDER BY cn.name COLLATE NOCASE""").fetchall()
     backups=[{"name":b.name,"size":b.stat().st_size} for b in sorted(BACKUPS.glob("directory-*.db"),reverse=True)] if BACKUPS.exists() else []
     profiles=profile_import.profiles()
-    profile_files={p["name"]:[f for f in files if re.match(p["file_pattern"],f,re.I)] for p in profiles}
+    profile_files={p["name"]:[f for f in files if profile_import.name_matches(p,f)] if p.get("file_pattern") else [] for p in profiles}
     return render_template("admin/imports.html",files=files,history=history,backups=backups,profiles=profiles,profile_files=profile_files,
-                           mapped_files={f for fs in profile_files.values() for f in fs},countries=countries)
+                           mapped_files={f for fs in profile_files.values() for f in fs},countries=countries,
+                           builtin_names={p["name"] for p in profiles if profile_import.is_builtin(p["name"])})
 def mapped_refusal(filename):
     """Workbooks with a mapped import profile go through it: the standard import would name a country
     after the file (indiav2.xlsx → "Indiav"). Uploads with a Country override are not refused."""
@@ -1491,7 +1492,8 @@ def mapped_review(profile):
         partial=[] if not cid else c.execute("""SELECT u.id,u.username FROM users u JOIN user_country_access a ON a.user_id=u.id
             WHERE a.country_id=? AND a.all_companies=0 AND u.role='USER' ORDER BY u.username COLLATE NOCASE""",(cid["id"],)).fetchall()
     return render_template("admin/mapped_import.html",plan=plan,profile=p,pending=path.name,source=path.name[13:],opts=opts,
-                           modes=profile_import.MODES,partial=partial,name_matches=bool(re.match(p["file_pattern"],path.name[13:],re.I)))
+                           modes=profile_import.MODES,partial=partial,custom=profile_import.is_custom(p["name"]),
+                           name_matches=profile_import.name_matches(p,path.name[13:]))
 @app.post("/admin/imports/mapped/<profile>/confirm")
 @admin_required
 @coordinated_import
@@ -1519,6 +1521,233 @@ def mapped_confirm(profile):
                  current_user()["username"],p["name"],source,opts["mode"],s["total"],s["valid"],r["new_companies"],r["new_contacts"],r["update_companies"],r["update_contacts"],s["duplicates"],s["skipped"],s["errors"],backup)
     path.unlink(missing_ok=True)
     return render_template("admin/mapped_import_done.html",plan=done,profile=p,source=source,backup=backup,opts=opts,modes=profile_import.MODES)
+# Column-mapping templates: built-in JSON profiles are read-only; admins can create, copy, edit and delete
+# custom templates stored as JSON files in mapping_templates/ (no database schema changes).
+def template_pending(name):
+    if not PENDING.fullmatch(name or "") or not (IMPORTS/name).exists(): abort(400)
+    return IMPORTS/name
+def template_rows_from_profile(p):
+    rows=[]
+    for c in p.get("columns",[]):
+        target=c["field"] if c.get("field") else (profile_import.KEEP_TARGET if c.get("keep") else profile_import.IGNORE_TARGET)
+        rows.append({"letter":"","header":c["header"],"label":c["header"],"samples":[],"target":target,
+                     "meta":profile_import.row_meta(c),"headerless":False})
+    return rows
+def template_rows_from_submitted(form):
+    headers=form.getlist("col_header"); targets=form.getlist("col_target")
+    letters=form.getlist("col_letter"); samples=form.getlist("col_samples"); metas=form.getlist("col_meta")
+    if not (len(headers)==len(targets)==len(letters)==len(samples)==len(metas)): return None
+    rows=[]
+    for h,t,l,s,m in zip(headers,targets,letters,samples,metas):
+        try: sample_list=[str(x) for x in json.loads(s)] if s else []
+        except ValueError: sample_list=[]
+        rows.append({"letter":l,"header":h,"label":h,"samples":sample_list,
+                     "target":t,"meta":m,"headerless":False})
+    return rows
+def template_form_view(pending="",original="",copy_source=""):
+    return {"name":"","title":"","description":"","country":"","file_pattern":"","unknown_columns":"keep",
+            "header_row":"1","pending":pending,"original":original,"copy_source":copy_source}
+def render_template_form(rows,form,errors,sheet=None):
+    data_files=sorted(p.name for p in DATA.glob("*.xlsx") if not p.name.startswith("~$"))
+    return render_template("admin/mapping_template_form.html",rows=rows,form=form,errors=errors,sheet=sheet,
+                           data_files=data_files,fields=profile_import.FIELD_LIST,field_labels=profile_import.FIELD_LABELS,
+                           keep_target=profile_import.KEEP_TARGET,ignore_target=profile_import.IGNORE_TARGET)
+@app.get("/admin/imports/templates")
+@admin_required
+def mapping_templates():
+    profiles=profile_import.profiles()
+    data_files=sorted(p.name for p in DATA.glob("*.xlsx") if not p.name.startswith("~$"))
+    return render_template("admin/mapping_templates.html",profiles=profiles,data_files=data_files,
+                           builtin_names={p["name"] for p in profiles if profile_import.is_builtin(p["name"])},
+                           custom_names={p["name"] for p in profiles if profile_import.is_custom(p["name"])})
+@app.get("/admin/imports/templates/new")
+@admin_required
+def mapping_template_new():
+    pending=(request.args.get("pending") or "").strip(); copy=(request.args.get("copy") or "").strip()
+    if pending:
+        path=template_pending(pending)
+        try:
+            header_row=int(request.args.get("header_row") or 1)
+            detected=profile_import.workbook_columns(path,header_row)
+        except ValueError as e:
+            flash(f"The workbook cannot be read: {e}","error"); return redirect(url_for("mapping_template_new"))
+        except Exception as e:
+            logging.exception("Template column detection failed file=%s",path.name)
+            flash(f"The workbook cannot be read: {import_error_message(e)}","error"); return redirect(url_for("mapping_template_new"))
+        rows=[{"letter":c["letter"],"header":c["header"],"label":c["label"],"samples":c["samples"],
+               "target":(profile_import.IGNORE_TARGET if c["headerless"] else profile_import.suggest_target(c["header"])),
+               "meta":"","headerless":c["headerless"]} for c in detected["columns"]]
+        form=template_form_view(pending=pending); form["header_row"]=str(detected["header_row"])
+        return render_template_form(rows,form,[],detected["sheet"])
+    if copy:
+        try: source=profile_import.load_profile(copy)
+        except (KeyError,ValueError): abort(404)
+        form=template_form_view(copy_source=copy)
+        form.update(title=source["title"]+" (copy)",description=source.get("description",""),country=source["country"],
+                    unknown_columns=source.get("unknown_columns","drop"),header_row=str(source.get("header_row",1)))
+        return render_template_form(template_rows_from_profile(source),form,[],source.get("sheet"))
+    return render_template_form(None,template_form_view(),[])
+@app.post("/admin/imports/templates/detect")
+@admin_required
+def mapping_template_detect():
+    try: hr=int(request.form.get("header_row") or 1)
+    except ValueError: hr=1
+    if not 1<=hr<=100:
+        flash("Header row must be between 1 and 100.","error"); return redirect(url_for("mapping_template_new"))
+    seed=(request.form.get("filename") or "").strip(); uploaded=request.files.get("file")
+    dest=None
+    if uploaded and uploaded.filename:
+        if not uploaded.filename.lower().endswith(".xlsx"):
+            flash("Choose a valid .xlsx file.","error"); return redirect(url_for("mapping_template_new"))
+        name=secure_filename(uploaded.filename)
+        if not name or ".." in name: abort(400)
+        dest=IMPORTS/(secrets.token_hex(6)+"_"+name); uploaded.save(dest)
+        try: preserve_upload(dest,ROOT/"upload_archive")
+        except Exception:
+            logging.exception("Excel upload preservation failed"); dest.unlink(missing_ok=True)
+            flash("The upload could not be preserved. Please try again.","error"); return redirect(url_for("mapping_template_new"))
+    elif seed:
+        src=seed_path(seed)
+        dest=IMPORTS/(secrets.token_hex(6)+"_"+src.name); shutil.copyfile(src,dest)
+    else:
+        flash("Choose a valid .xlsx file.","error"); return redirect(url_for("mapping_template_new"))
+    try: profile_import.workbook_columns(dest,hr)
+    except ValueError as e:
+        dest.unlink(missing_ok=True); flash(f"The workbook cannot be read: {e}","error"); return redirect(url_for("mapping_template_new"))
+    except Exception as e:
+        logging.exception("Template column detection failed file=%s",dest.name); dest.unlink(missing_ok=True)
+        flash(f"The workbook cannot be read: {import_error_message(e)}","error"); return redirect(url_for("mapping_template_new"))
+    logging.info("Admin %s detected columns for a mapping template file=%s",current_user()["username"],dest.name[13:])
+    return redirect(url_for("mapping_template_new",pending=dest.name,header_row=hr))
+@app.get("/admin/imports/templates/<name>/edit")
+@admin_required
+def mapping_template_edit(name):
+    if profile_import.is_builtin(name):
+        flash("Built-in templates are read-only. Duplicate it to create an editable custom template.","error")
+        return redirect(url_for("mapping_template_new",copy=name))
+    if not profile_import.is_custom(name): abort(404)
+    try: p=profile_import.load_profile(name)
+    except (KeyError,ValueError): abort(404)
+    form=template_form_view(original=name)
+    form.update(name=p["name"],title=p.get("title",p["name"]),description=p.get("description",""),country=p.get("country",""),
+                file_pattern=p.get("file_pattern",""),unknown_columns=p.get("unknown_columns","drop"),
+                header_row=str(p.get("header_row",1)))
+    return render_template_form(template_rows_from_profile(p),form,[],p.get("sheet"))
+@app.post("/admin/imports/templates/save")
+@admin_required
+def mapping_template_save():
+    form=request.form; errors=[]
+    original=(form.get("original") or "").strip(); copy_source=(form.get("copy_source") or "").strip()
+    pending=(form.get("pending") or "").strip()
+    if pending and (not PENDING.fullmatch(pending) or not (IMPORTS/pending).exists()): abort(400)
+    orig_profile=None; base_profile=None
+    if original:
+        if not profile_import.is_custom(original):
+            flash("Built-in templates are read-only. Duplicate it to create an editable custom template.","error")
+            return redirect(url_for("mapping_templates"))
+        try: orig_profile=profile_import.load_profile(original)
+        except (KeyError,ValueError): abort(404)
+        base_profile=orig_profile
+    elif copy_source:
+        try: base_profile=profile_import.load_profile(copy_source)
+        except (KeyError,ValueError): base_profile=None
+    title=" ".join((form.get("title") or "").split())[:120]
+    name=(form.get("name") or "").strip().lower()
+    if not name and title:
+        name=profile_import.slug_name(title)
+    if original: name=original
+    country=" ".join((form.get("country") or "").split())[:100]
+    description=(form.get("description") or "").strip()[:500]
+    file_pattern=(form.get("file_pattern") or "").strip()[:300]
+    try: header_row=int(form.get("header_row") or 1)
+    except ValueError: header_row=0
+    if not 1<=header_row<=100: errors.append("Header row must be between 1 and 100.")
+    if not title: errors.append("Enter a template title.")
+    if not country: errors.append("Enter the destination country for this template.")
+    if not profile_import.NAME_RE.fullmatch(name or "") or "__" in (name or ""):
+        errors.append("Template id must be 2-50 lowercase letters, digits or underscores.")
+    elif not original and (profile_import.is_builtin(name) or profile_import.is_custom(name)):
+        errors.append(f"A template named “{name}” already exists. Choose another id.")
+    if file_pattern:
+        try: re.compile(file_pattern)
+        except re.error as e: errors.append(f"Filename pattern is not a valid regular expression: {e}")
+    unknown_columns=form.get("unknown_columns") if form.get("unknown_columns") in ("keep","drop") else "keep"
+    if original and not form.get("unknown_columns"): unknown_columns=orig_profile.get("unknown_columns","drop")
+    rows=template_rows_from_submitted(form)
+    if rows is None: errors.append("The column form was incomplete; detect the columns again."); rows=[]
+    base_cols={c["header"]:c for c in (base_profile or {}).get("columns",[])}
+    submitted_headers=[r["header"].strip() for r in rows]
+    if len(submitted_headers)!=len(set(submitted_headers)): errors.append("The workbook has duplicate column headers; resolve them before saving the template.")
+    columns=[]; mapped={}
+    valid_targets=set(profile_import.FIELD_LIST)|{profile_import.KEEP_TARGET,profile_import.IGNORE_TARGET}
+    for r in rows:
+        h=r["header"].strip(); t=r["target"]
+        if not h: continue
+        if t not in valid_targets:
+            errors.append(f"“{h}” has an unsupported target field."); continue
+        base=base_cols.get(h)
+        if t==profile_import.IGNORE_TARGET:
+            columns.append({"header":h,"keep":False,"ignored":True}); continue
+        if t==profile_import.KEEP_TARGET:
+            col={"header":h,"keep":True}
+            if base:
+                for key in ("convert","review","also"):
+                    if key in base: col[key]=base[key]
+            check=base.get("check") if base else None
+            check=check or profile_import.default_check(None,h)
+            if check: col["check"]=check
+        else:
+            col={"header":h,"field":t}
+            if t=="company_name": col["required"]=True
+            if base and base.get("field")==t:
+                for key in ("convert","review","also"):
+                    if key in base: col[key]=base[key]
+            check=(base.get("check") if base and base.get("field")==t else None) or profile_import.default_check(t,h)
+            if check: col["check"]=check
+            mapped.setdefault(t,[]).append(h)
+        columns.append(col)
+    if "company_name" not in mapped:
+        errors.append("Map one column to Company Name Entity (company_name); it is required.")
+    for field,heads in mapped.items():
+        if len(heads)>1:
+            errors.append(f"Field {field!r} is mapped from more than one column: {', '.join(heads)}. Each target field can be mapped once.")
+    profile={"name":name,"title":title,"description":description,"country":country,
+             "header_row":header_row,"unknown_columns":unknown_columns,"columns":columns}
+    if file_pattern: profile["file_pattern"]=file_pattern
+    profile["legal_suffixes"]=list((base_profile or {}).get("legal_suffixes",profile_import.DEFAULT_LEGAL_SUFFIXES))
+    if base_profile and base_profile.get("states"): profile["states"]=list(base_profile["states"])
+    if base_profile and base_profile.get("sheet"): profile["sheet"]=base_profile["sheet"]
+    if not errors:
+        try: profile_import.check_profile(profile)
+        except ValueError as e: errors.append(str(e))
+    if errors:
+        view={"name":(form.get("name") or ""),"title":title,"description":description,"country":country,
+              "file_pattern":file_pattern,"unknown_columns":unknown_columns,"header_row":str(header_row or 1),
+              "pending":pending,"original":original,"copy_source":copy_source}
+        return render_template_form(rows,view,errors,(base_profile or {}).get("sheet"))
+    try:
+        saved=profile_import.save_profile(profile,original or None)
+    except ValueError as e:
+        view={"name":(form.get("name") or ""),"title":title,"description":description,"country":country,
+              "file_pattern":file_pattern,"unknown_columns":unknown_columns,"header_row":str(header_row),
+              "pending":pending,"original":original,"copy_source":copy_source}
+        return render_template_form(rows,view,[str(e)],(base_profile or {}).get("sheet"))
+    logging.info("Admin %s saved mapping template id=%s columns=%s original=%s",current_user()["username"],saved,len(columns),original or "-")
+    if (form.get("save_action")=="preview" or form.get("preview")=="1") and pending:
+        flash(f"Template “{title}” saved. Review the preview below before importing.","success")
+        return redirect(url_for("mapped_review",profile=saved,pending=pending))
+    flash(f"Template “{title}” saved. Upload a workbook in its mapped import panel to review and import it.","success")
+    return redirect(url_for("mapping_templates"))
+@app.post("/admin/imports/templates/<name>/delete")
+@admin_required
+def mapping_template_delete(name):
+    try: profile_import.delete_profile(name)
+    except KeyError: abort(404)
+    except ValueError as e:
+        flash(str(e),"error"); return redirect(url_for("mapping_templates"))
+    logging.info("Admin %s deleted mapping template id=%s",current_user()["username"],name)
+    flash(f"Template “{name}” deleted. Company records were not changed.","success")
+    return redirect(url_for("mapping_templates"))
 @app.route("/admin/database")
 @admin_required
 def database_status():

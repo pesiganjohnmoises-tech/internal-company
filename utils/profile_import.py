@@ -16,12 +16,25 @@ from utils.importer import ALIASES, norm, clean, raw_value, agent_id_value, agen
 from utils.fields import parse_date, is_empty
 
 PROFILES=Path(__file__).resolve().parent/"import_profiles"
+# Admin-created templates live in a writable folder outside the code package and are never mixed with business data.
+CUSTOM_PROFILES=Path(__file__).resolve().parent.parent/"mapping_templates"
 MODES={"add":"Add new companies and new contacts; leave existing records as they are",
        "skip_existing":"Only add companies that are not in the directory yet",
        "update":"Also update existing companies and matching contacts from the file"}
 COMPANY_COLUMNS=("agent_id","network","contact_type","address","city","state")
 CONTACT_COLUMNS=("name","job_position","email","phone","address","contact_type","landline_no")
 FIELDS=set(COMPANY_COLUMNS)|set(CONTACT_COLUMNS)|{"company_name","country"}
+# Supported system fields for the admin mapping dropdown (stable order).
+FIELD_LIST=("company_name","country","agent_id","network","contact_type","address","city","state",
+            "name","job_position","email","phone","landline_no")
+FIELD_LABELS={"company_name":"Company Name Entity","country":"Country","agent_id":"Agent ID","network":"Network",
+              "contact_type":"Contact Type","address":"Street address","city":"City / Head Office","state":"State",
+              "name":"Contact Name","job_position":"Job Position","email":"Email","phone":"Phone","landline_no":"Landline No"}
+KEEP_TARGET="__keep__"; IGNORE_TARGET="__ignore__"
+FIELD_CHECKS={"country":"country","state":"state","city":"city","email":"email","phone":"phone","landline_no":"phone"}
+STATUS_VALUES={"active","approved","verified","completed","done","yes","y","mapped","pending","in progress",
+               "under review","on hold","n","no","inactive","rejected","suspended","blocked","terminated","expired"}
+DEFAULT_LEGAL_SUFFIXES=["pvt","private","ltd","limited","llp","plc","inc","pte","co"]
 PLACEHOLDERS={"-","–","—","n/a","na","tbc","tba"}
 EMAIL_RE=re.compile(r"[^@\s,;<>/]+@[^@\s,;<>/]+\.[A-Za-z]{2,}")
 MAX_ROWS=20000
@@ -30,45 +43,190 @@ class StalePlan(Exception):
     """The file or the directory changed after the preview was shown."""
 
 # ---------- Profiles ----------
+NAME_RE=re.compile(r"[a-z0-9_]{2,50}")
+def profile_path(name, custom=False):
+    if not NAME_RE.fullmatch(name or "") or "__" in name: raise KeyError(name)
+    folder=CUSTOM_PROFILES if custom else PROFILES
+    path=folder/f"{name}.json"
+    if not custom and not path.is_file(): raise KeyError(name)
+    return path
+def is_builtin(name):
+    try: return profile_path(name).is_file()
+    except KeyError: return False
+def is_custom(name):
+    try: return profile_path(name,True).is_file()
+    except KeyError: return False
 def load_profile(name):
-    if not re.fullmatch(r"[a-z0-9_]+",name or ""): raise KeyError(name)
+    if not NAME_RE.fullmatch(name or "") or "__" in name: raise KeyError(name)
+    # Built-in profiles win; a custom template cannot shadow one.
     path=PROFILES/f"{name}.json"
+    if not path.is_file(): path=CUSTOM_PROFILES/f"{name}.json"
     if not path.is_file(): raise KeyError(name)
     profile=json.loads(path.read_text(encoding="utf-8"))
     check_profile(profile)
     return profile
+def _profile_files():
+    seen=set(); files=[]
+    for folder in (PROFILES,CUSTOM_PROFILES):
+        if not folder.is_dir(): continue
+        for path in sorted(folder.glob("*.json")):
+            if path.stem in seen or not NAME_RE.fullmatch(path.stem): continue
+            seen.add(path.stem); files.append(path)
+    return files
 def profiles():
     """Every valid profile; a broken profile file is logged and left out, never breaking the imports page."""
     out=[]
-    for path in sorted(PROFILES.glob("*.json")):
+    for path in _profile_files():
         try: out.append(load_profile(path.stem))
         except Exception: logging.exception("Import profile %s is invalid",path.name)
     return out
 def profile_for(filename):
-    return next((p for p in profiles() if re.match(p["file_pattern"],filename or "",re.I)),None)
+    for p in profiles():
+        pattern=p.get("file_pattern")
+        if not pattern: continue
+        try:
+            if re.match(pattern,filename or "",re.I): return p
+        except re.error: continue
+    return None
+def name_matches(profile,filename):
+    pattern=profile.get("file_pattern")
+    if not pattern: return True
+    try: return bool(re.match(pattern,filename or "",re.I))
+    except re.error: return False
 def stored_headers(profile):
     return [c["header"] for c in profile["columns"] if c.get("field") or c.get("keep",False)]
+CANONICAL_HEADERS={"company_name":"Company Name Entity","country":"Country","network":"Network",
+                   "contact_type":"Contact Type","address":"Address","city":"City","state":"State",
+                   "name":"Name","job_position":"Job Position","email":"Email","phone":"Phone",
+                   "landline_no":"Landline No","agent_id":"Agent ID Final"}
+def stored_label(col):
+    """Header used in source_data. Mapped fields use a header the company page reads back as that field,
+    so custom Excel column names may map onto existing system fields without changing the importer."""
+    h=col["header"]; field=col.get("field")
+    if not field: return h
+    if field=="agent_id":
+        return h if agent_id_index([h])==0 else CANONICAL_HEADERS[field]
+    if field in ALIASES:
+        return h if column_map([h]).get(field)==0 else CANONICAL_HEADERS.get(field,h)
+    return h
+def default_check(field=None, header=None):
+    if field: return FIELD_CHECKS.get(field)
+    if header and norm(header).endswith("status"): return "status"
+    return None
+DETAIL_HINTS={"alias","branches","website","agentstatus","kycstatus","mappingstatus","paymentterms","networkexpiry",
+              "sourceofagent","kgsales","pcsales","tisales","kwsales","notes"}
+def suggest_target(header):
+    """Best default dropdown target for a detected Excel header."""
+    n=norm(header)
+    if n in ("agentidfinal","agentid","agentcode"): return "agent_id"
+    for field,aliases in ALIASES.items():
+        if any(norm(a)==n for a in aliases): return field
+    if n in DETAIL_HINTS or n.endswith("status"): return KEEP_TARGET
+    return IGNORE_TARGET
+def row_meta(col):
+    """Short note shown in the builder for existing column settings."""
+    bits=[]
+    if col.get("required"): bits.append("required")
+    if col.get("convert"): bits.append("converts "+", ".join(f"{k}→{v}" for k,v in col["convert"].items()))
+    if col.get("check"): bits.append("check: "+col["check"])
+    return "; ".join(bits)
+def slug_name(title, fallback="template"):
+    slug=re.sub(r"[^a-z0-9]+","_",str(title or "").lower()).strip("_")[:50]
+    if len(slug)<2: slug=f"{fallback}_{slug}".strip("_")[:50]
+    return slug if NAME_RE.fullmatch(slug) else fallback
+def save_profile(profile, original=None):
+    """Validate and atomically save a custom template. Editing keeps its id; built-ins are read-only."""
+    check_profile(profile)
+    name=profile.get("name","")
+    if not NAME_RE.fullmatch(name) or "__" in name: raise ValueError("Template id must be 2-50 lowercase letters, digits or underscores.")
+    if original:
+        if not NAME_RE.fullmatch(original) or "__" in original or is_builtin(original) or not is_custom(original):
+            raise ValueError("Only saved custom templates can be edited.")
+        if original!=name: raise ValueError("Template id cannot be changed.")
+    elif is_builtin(name) or is_custom(name):
+        raise ValueError(f"A template named “{name}” already exists.")
+    CUSTOM_PROFILES.mkdir(parents=True,exist_ok=True)
+    path=profile_path(name,True); tmp=path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(profile,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    tmp.replace(path)
+    return name
+def delete_profile(name):
+    if is_builtin(name): raise ValueError("Built-in templates cannot be deleted.")
+    if not is_custom(name): raise KeyError(name)
+    path=profile_path(name,True).resolve()
+    if path.parent!=CUSTOM_PROFILES.resolve(): raise ValueError("Template path is outside the template folder.")
+    path.unlink()
 def check_profile(p):
     """A profile must map onto the existing system the same way the company page will read it back."""
     cols=p.get("columns") or []
+    if not cols: raise ValueError("A template needs at least one mapped column.")
+    if p.get("unknown_columns","drop") not in ("drop","keep"):
+        raise ValueError("unknown_columns must be 'drop' or 'keep'")
+    pattern=p.get("file_pattern")
+    if pattern:
+        if not isinstance(pattern,str) or len(pattern)>300: raise ValueError("file_pattern must be a short regular expression")
+        try: re.compile(pattern)
+        except re.error as e: raise ValueError(f"file_pattern is not a valid regular expression: {e}")
+    headers=[]
     for c in cols:
         if not c.get("header"): raise ValueError(f"Profile {p.get('name')}: a column has no header")
+        headers.append(c["header"])
         if c.get("field") and c["field"] not in FIELDS: raise ValueError(f"Profile {p['name']}: unknown field {c['field']!r}")
         if c.get("convert") is not None and not isinstance(c["convert"],dict):
             raise ValueError(f"Profile {p['name']}: {c['header']!r} convert must be a value-to-value object")
+    if len(headers)!=len(set(headers)): raise ValueError(f"Profile {p['name']}: a column header is listed twice")
     fields=[c["field"] for c in cols if c.get("field")]
-    if len(fields)!=len(set(fields)): raise ValueError(f"Profile {p['name']}: a field is mapped twice")
+    if len(fields)!=len(set(fields)):
+        dup=next(f for f in fields if fields.count(f)>1)
+        raise ValueError(f"Profile {p['name']}: field {dup!r} is mapped from more than one column")
     if not any(c.get("field")=="company_name" and c.get("required") for c in cols):
         raise ValueError(f"Profile {p['name']}: company_name must be mapped and required")
     # The company page and search re-derive each column's meaning from the stored header (importer.ALIASES).
-    # A mapped column must come back as its field; a kept-only column must not be mistaken for a database field.
-    headers=stored_headers(p); read_back={i:f for f,i in column_map(headers).items()}
-    for i,h in enumerate(headers):
-        c=next(x for x in cols if x["header"]==h); field=c.get("field")
+    # A mapped column is canonicalised when needed; a kept-only column must not be mistaken for a database field.
+    stored_cols=[c for c in cols if c.get("field") or c.get("keep",False)]
+    headers=[stored_label(c) for c in stored_cols]
+    if len({norm(h) for h in headers})!=len(headers):
+        raise ValueError(f"Profile {p['name']}: mapped or kept columns resolve to the same stored header")
+    read_back={i:f for f,i in column_map(headers).items()}
+    for i,c in enumerate(stored_cols):
+        h=headers[i]; field=c.get("field")
         if field=="agent_id":
             if agent_id_index(headers)!=i: raise ValueError(f"Profile {p['name']}: {h!r} is not read back as the Agent ID")
         elif field in ALIASES and read_back.get(i)!=field: raise ValueError(f"Profile {p['name']}: {h!r} is not read back as {field}")
         elif not field and i in read_back: raise ValueError(f"Profile {p['name']}: kept column {h!r} would be read back as {read_back[i]}")
+
+# ---------- Column detection for the template builder ----------
+def workbook_columns(path,header_row=1,sample_limit=3):
+    """Read a workbook's header row and a few sample values per column (read-only, no import)."""
+    try: header_row=int(header_row)
+    except (TypeError,ValueError): raise ValueError("Header row must be a positive number")
+    if not 1<=header_row<=100: raise ValueError("Header row must be between 1 and 100")
+    wb=load_workbook(path,read_only=True,data_only=True)
+    try:
+        ws=wb.active; sheet=ws.title; rows=[]
+        for r in ws.iter_rows(values_only=True):
+            rows.append(r)
+            if len(rows)>MAX_ROWS+header_row: raise ValueError(f"The workbook has more than {MAX_ROWS} rows")
+    finally: wb.close()
+    if len(rows)<header_row: raise ValueError("The workbook has fewer rows than the selected header row")
+    headers=list(rows[header_row-1])
+    body=rows[header_row:]
+    width=max([len(headers)]+[len(r) for r in body[:50]])
+    headers+=[None]*(width-len(headers))
+    columns=[]
+    for i,h in enumerate(headers):
+        label=clean(h)
+        samples=[]
+        for r in body[:200]:
+            if i>=len(r): continue
+            v=raw_value(r[i])
+            if is_empty(v): continue
+            text=str(v)
+            if text not in samples: samples.append(text)
+            if len(samples)>=sample_limit: break
+        columns.append({"letter":get_column_letter(i+1),"header":label or "","label":label or f"Column {get_column_letter(i+1)} (no header)",
+                        "headerless":not label,"samples":samples})
+    return {"sheet":sheet,"header_row":header_row,"columns":columns}
 
 # ---------- Helpers ----------
 def nocase(s):
@@ -127,6 +285,16 @@ def analyze(path,db_path,profile,mode="add",fill_down=False,skip_invalid=False):
     headers+= [None]*(width-len(headers))
 
     # 1. Columns: detect, match to the profile, flag the rest.
+    def samples_for(i):
+        found=[]
+        for row in body[:200]:
+            if i>=len(row): continue
+            v=raw_value(row[i])
+            if is_empty(v): continue
+            text=str(v)
+            if text not in found: found.append(text[:80])
+            if len(found)>=3: break
+        return found
     by_norm={}
     for i,h in enumerate(headers):
         if clean(h): by_norm.setdefault(norm(h),[]).append(i)
@@ -142,18 +310,34 @@ def analyze(path,db_path,profile,mode="add",fill_down=False,skip_invalid=False):
         elif stored: issues.append({"level":"warning","text":f"Column “{c['header']}” was not found; it will be left empty."})
         mapping.append({"excel":clean(headers[i]) if i is not None else None,"letter":get_column_letter(i+1) if i is not None else None,
                         "header":c["header"],"field":c.get("field"),"stored":stored,"required":bool(c.get("required")),
-                        "found":i is not None,"review":c.get("review"),"check":c.get("check")})
+                        "found":i is not None,"review":c.get("review"),"check":c.get("check"),
+                        "ignored":i is not None and not stored and not c.get("required"),
+                        "samples":samples_for(i) if i is not None else []})
+        if i is not None and not stored and not c.get("required"):
+            if any(i<len(r) and not is_empty(r[i]) for r in body):
+                issues.append({"level":"warning","text":f"Column “{clean(headers[i]) or c['header']}” is not mapped to a field and will not be imported."})
+    unknown_cols=[]; keep_unknown=profile.get("unknown_columns")=="keep"
     for i,h in enumerate(headers):
         if i in matched: continue
         has_data=any(i<len(r) and not is_empty(r[i]) for r in body)
         if not clean(h) and not has_data: continue
         label=clean(h) or f"Column {get_column_letter(i+1)} (no header)"
-        mapping.append({"excel":label,"letter":get_column_letter(i+1),"header":None,"field":None,"stored":False,"required":False,"found":True,
-                        "review":"Not in the mapping, so it is not imported. Add it to the profile if it should be kept.","check":None,"unknown":True})
-        issues.append({"level":"warning","text":f"Column “{label}” is not in the mapping and will not be imported."})
+        store_label=clean(h) or f"Column {get_column_letter(i+1)}"
+        entry={"excel":label,"letter":get_column_letter(i+1),"header":None,"field":None,"stored":False,"required":False,"found":True,
+               "review":("Not in the template; kept only in the source record (no database column is created)." if keep_unknown
+                         else "Not in the mapping, so it is not imported. Add it to the profile if it should be kept."),
+               "check":None,"unknown":True,"ignored":False,"samples":samples_for(i)}
+        if keep_unknown:
+            entry["kept"]=True; entry["store_header"]=store_label
+            unknown_cols.append((i,store_label))
+            issues.append({"level":"warning","text":f"Column “{label}” is not in the template and will be kept in the source record only."})
+        else:
+            issues.append({"level":"warning","text":f"Column “{label}” is not in the mapping and will not be imported."})
+        mapping.append(entry)
     cols={c["header"]:c for c in profile["columns"]}
     stored=[h for h in stored_headers(profile)]
     stored.sort(key=lambda h: index.get(h,10**6))  # workbook order, as the standard import stores it
+    stored_keys={h:stored_label(cols[h]) for h in stored}
     states={norm(s) for s in profile.get("states",[])}
     suffixes=set(profile.get("legal_suffixes",[]))
 
@@ -167,11 +351,16 @@ def analyze(path,db_path,profile,mode="add",fill_down=False,skip_invalid=False):
             v=convert_value(c,get(h))
             if c.get("field")=="agent_id": vals["agent_id"]=agent_id_value(v)
             elif c.get("field"): vals[c["field"]]=clean(v)
-        src={h:raw_value(convert_value(cols[h],get(h))) for h in stored}
+        src={stored_keys[h]:raw_value(convert_value(cols[h],get(h))) for h in stored}
+        for i,store_label in unknown_cols:
+            if i<len(row):
+                v=raw_value(row[i])
+                if v is not None: src[store_label]=v
         errs=[]; warns=[]
         if not vals.get("company_name"):
             if fill_down and last:
-                vals["company_name"]=last[0]; src[next(h for h,c in cols.items() if c.get("field")=="company_name")]=last[0]
+                vals["company_name"]=last[0]; cn=next(h for h,c in cols.items() if c.get("field")=="company_name")
+                src[stored_keys.get(cn,cn)]=last[0]
                 warns.append(f"No company name; taken from row {last[1]} ({last[0]}).")
             else: errs.append("Company name is missing.")
         for h,c in cols.items():
@@ -186,6 +375,9 @@ def analyze(path,db_path,profile,mode="add",fill_down=False,skip_invalid=False):
                 warns.append(f"{h} “{v}” is not a readable date; stored as written.")
             elif check=="state" and states and norm(v) not in states: warns.append(f"{h} “{v}” is not a {profile['country']} state or union territory.")
             elif check=="city" and norm(v) in states: warns.append(f"{h} “{v}” is a state name; State and City may be swapped.")
+            elif check=="status":
+                allowed=STATUS_VALUES|{str(k).strip().casefold() for k in (c.get("convert") or {})}|{str(x).strip().casefold() for x in (c.get("convert") or {}).values()}
+                if v.casefold() not in allowed: warns.append(f"{h} “{v}” is not a recognized status value; stored as written.")
         for h in stored:
             v=src.get(h)
             if isinstance(v,str) and "�" in v: warns.append(f"{h} contains an unreadable character (�): “{v[:60]}”.")

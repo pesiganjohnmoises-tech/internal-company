@@ -101,6 +101,12 @@ check("company page shows Head Office and the new detail fields",
       fields["city"]["label"]=="Head Office" and fields["city"]["value"].get("text")=="Mumbai"
       and fields["x_branches"]["value"].get("text")=="Pune, Nashik"
       and fields["x_website"]["value"].get("links",[("",None)])[0][0]=="https://example.com")
+general=next(s_ for s_ in detail["sections"] if s_["id"]=="general")
+general_labels=[f["label"] for f in general["fields"]]
+check("General information has Head Office, Branches and Website right after State",
+      general_labels[general_labels.index("State")+1:general_labels.index("State")+4]==["Head Office","Branches","Website"])
+check("Additional information tab is removed",
+      not any(s_["id"]=="additional" or s_["title"]=="Additional information" for s_ in detail["sections"]))
 # Y/N keep the meaning of Done/Pending in status labels and attention flags.
 check("Y is a completed status and N is flagged like Pending",
       present("Y","status")["tone"]=="good" and present("N","status")["tone"]=="warn"

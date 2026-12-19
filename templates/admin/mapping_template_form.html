@@ -1,0 +1,134 @@
+{% extends "base.html" %}{% from "admin/_nav.html" import admin_nav with context %}
+{% block title %}{% if form.original %}Edit mapping template{% elif form.copy_source %}Duplicate mapping template{% elif rows %}Map workbook columns{% else %}New mapping template{% endif %} · Internal Company Directory{% endblock %}
+{% block content %}
+<div class="admin-head">
+  <div>
+    <div class="eyebrow">ADMINISTRATION / DATA / MAPPING TEMPLATES</div>
+    <h1>{% if form.original %}Edit mapping template{% elif form.copy_source %}Duplicate mapping template{% elif rows %}Map workbook columns{% else %}New mapping template{% endif %}</h1>
+    <p class="muted">{% if rows %}Check the detected Excel columns and choose what each one maps to. Sample values come from the workbook; nothing is imported yet.{% else %}Choose an Excel workbook to detect its columns. Nothing is imported or changed at this step.{% endif %}</p>
+  </div>
+</div>
+{{ admin_nav('imports_page') }}
+
+{% if errors %}
+<div class="notice error" role="alert"><strong>Template not saved:</strong>
+  <ul class="issue-list">{% for e in errors %}<li>{{e}}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+{% if not rows %}
+<section class="admin-panel">
+  <h2>Choose a workbook</h2>
+  <form method="post" enctype="multipart/form-data" action="{{url_for('mapping_template_detect')}}" class="upload-form mapping-builder" data-busy="Detecting columns…">
+    <input type="hidden" name="csrf_token" value="{{csrf_token()}}">
+    <div class="form-grid">
+      <label>Header row number
+        <input type="number" name="header_row" value="{{form.header_row or 1}}" min="1" max="100" required>
+      </label>
+      <label>Upload Excel file (.xlsx)
+        <input type="file" name="file" accept=".xlsx">
+      </label>
+      <label>Or choose a workbook already in data/
+        <select name="filename">
+          <option value="">— none —</option>
+          {% for f in data_files %}<option value="{{f}}">{{f}}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <p class="field-help">Upload a file or select one from <code>data/</code>. The workbook is only read to show its column headers and a few sample values.</p>
+    <div class="save-actions">
+      <a class="secondary cancel-link" href="{{url_for('mapping_templates')}}">Cancel</a>
+      <button class="primary">Detect columns →</button>
+    </div>
+  </form>
+</section>
+{% else %}
+<form method="post" action="{{url_for('mapping_template_save')}}" class="mapping-builder">
+  <input type="hidden" name="csrf_token" value="{{csrf_token()}}">
+  <input type="hidden" name="original" value="{{form.original}}">
+  <input type="hidden" name="copy_source" value="{{form.copy_source}}">
+  <input type="hidden" name="pending" value="{{form.pending}}">
+  <input type="hidden" name="header_row" value="{{form.header_row}}">
+
+  <section class="admin-panel">
+    <div class="section-head"><h2>Template details</h2>{% if form.pending %} <span class="badge neutral">Detected from {{sheet or 'workbook'}}</span>{% endif %}</div>
+    <div class="form-grid">
+      <label>Template title
+        <input name="title" value="{{form.title}}" maxlength="120" required placeholder="e.g. Thailand partner workbook">
+      </label>
+      <label>Template id
+        <input name="name" value="{{form.name}}" maxlength="50" pattern="[a-z0-9_]{2,50}" placeholder="lowercase_letters_digits" {% if form.original %}readonly{% else %}required{% endif %}>
+      </label>
+      <label>Destination country
+        <input name="country" value="{{form.country}}" maxlength="100" required placeholder="e.g. India">
+      </label>
+      <label>Optional filename pattern (regular expression)
+        <input name="file_pattern" value="{{form.file_pattern}}" maxlength="300" placeholder="Leave blank unless you need filename auto-detection">
+      </label>
+      <label>Description
+        <input name="description" value="{{form.description}}" maxlength="500" placeholder="Shown on the Excel imports page">
+      </label>
+      <label>Extra columns not listed below
+        <select name="unknown_columns">
+          <option value="keep" {% if form.unknown_columns=='keep' %}selected{% endif %}>Keep in source record only (no database column)</option>
+          <option value="drop" {% if form.unknown_columns=='drop' %}selected{% endif %}>Do not import</option>
+        </select>
+      </label>
+    </div>
+    <p class="field-help">Template id cannot be changed after saving. Leave the filename pattern blank so this template never takes over the standard import by filename; uploads are started from this template’s mapped import panel.{% if form.copy_source %} Copied field conversions and validation from the source template are kept for matching headers.{% endif %}</p>
+  </section>
+
+  <section class="admin-panel">
+    <div class="section-head"><h2>Column mapping <span class="count">{{rows|length}}</span></h2></div>
+    <p class="muted">Map one column to <strong>Company Name Entity</strong> (required). Supported fields may be mapped only once. Columns can also be kept as detail fields or left unmapped.</p>
+    <div class="table-wrap">
+      <table class="mapping-table template-builder">
+        <thead><tr><th>Col</th><th>Excel column</th><th>Sample values</th><th>Map to</th><th>Current settings</th></tr></thead>
+        <tbody>
+          {% for r in rows %}
+          <tr>
+            <td class="nowrap">{{r.letter or '—'}}</td>
+            <td>
+              <strong>{{r.label}}</strong>
+              {% if r.headerless %}<span class="cell-sub">No header in the selected header row; it cannot be mapped here and will be reported in the preview.</span>{% endif %}
+            </td>
+            <td class="muted">{% if r.samples %}{{r.samples|join('; ')}}{% else %}—{% endif %}</td>
+            <td>
+              {% if r.headerless %}
+              <span class="muted">Unmapped</span>
+              {% else %}
+              <input type="hidden" name="col_header" value="{{r.header}}">
+              <input type="hidden" name="col_letter" value="{{r.letter}}">
+              <input type="hidden" name="col_samples" value="{{r.samples|tojson|forceescape}}">
+              <input type="hidden" name="col_meta" value="{{r.meta}}">
+              <label class="sr-only" for="target-{{loop.index}}">Target for {{r.label}}</label>
+              <select id="target-{{loop.index}}" name="col_target">
+                <option value="{{ignore_target}}" {% if r.target==ignore_target %}selected{% endif %}>Do not import</option>
+                <option value="{{keep_target}}" {% if r.target==keep_target %}selected{% endif %}>Keep in source record (detail field)</option>
+                <optgroup label="Supported fields">
+                  {% for field in fields %}
+                  <option value="{{field}}" {% if r.target==field %}selected{% endif %}>{{field_labels[field]}} ({{field}}){% if field=='company_name' %} — required{% endif %}</option>
+                  {% endfor %}
+                </optgroup>
+              </select>
+              {% endif %}
+            </td>
+            <td>{% if r.meta %}<span class="muted">{{r.meta}}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="save-bar">
+    <span class="muted">Saving writes only the reusable JSON template. No company records are changed until a preview is confirmed.</span>
+    <div class="save-actions">
+      <a class="secondary cancel-link" href="{{url_for('mapping_templates')}}">Cancel</a>
+      <button class="secondary" name="save_action" value="save">Save template</button>
+      {% if form.pending %}<button class="primary" name="save_action" value="preview">Save &amp; preview workbook</button>{% endif %}
+    </div>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

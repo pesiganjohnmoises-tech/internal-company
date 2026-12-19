@@ -1,0 +1,66 @@
+{% extends "base.html" %}{% from "admin/_nav.html" import admin_nav with context %}
+{% block title %}Mapping templates · Internal Company Directory{% endblock %}
+{% block content %}
+<div class="admin-head">
+  <div>
+    <div class="eyebrow">ADMINISTRATION / DATA / MAPPING TEMPLATES</div>
+    <h1>Column mapping templates</h1>
+    <p class="muted">Reusable rules that map an Excel layout onto existing directory fields and detail columns. Templates are stored as JSON in <code>mapping_templates/</code>, separate from company records; no database columns are created for extra Excel columns.</p>
+  </div>
+</div>
+{{ admin_nav('imports_page') }}
+<div class="save-bar">
+  <span class="muted">Built-in templates are read-only. Duplicate one or start from a new workbook to create an editable custom template.</span>
+  <div class="save-actions">
+    <a class="secondary" href="{{url_for('imports_page')}}">Back to Excel imports</a>
+    <a class="primary" href="{{url_for('mapping_template_new')}}">New mapping template</a>
+  </div>
+</div>
+<section class="admin-panel">
+  <div class="section-head"><h2>Saved templates <span class="count">{{profiles|length}}</span></h2></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Template</th><th>Type</th><th>Country</th><th>Columns</th><th>Filename pattern</th><th>Actions</th></tr></thead>
+      <tbody>
+        {% for p in profiles %}
+        <tr>
+          <td>
+            <strong>{{p.title}}</strong>
+            <span class="cell-sub"><code>{{p.name}}.json</code></span>
+            {% if p.description %}<span class="cell-sub">{{p.description}}</span>{% endif %}
+          </td>
+          <td>{% if p.name in builtin_names %}<span class="badge neutral">Built-in</span>{% else %}<span class="badge good">Custom</span>{% endif %}</td>
+          <td>{{p.country}}</td>
+          <td>{{p.columns|length}}</td>
+          <td>{% if p.file_pattern %}<code>{{p.file_pattern}}</code>{% else %}<span class="muted">Upload with this template</span>{% endif %}</td>
+          <td>
+            <div class="mapped-actions">
+              <a class="secondary small" href="{{url_for('imports_page')}}#template-{{p.name}}">Use for import</a>
+              {% if p.name in custom_names %}
+              <a class="secondary small" href="{{url_for('mapping_template_edit',name=p.name)}}">Edit</a>
+              <form method="post" action="{{url_for('mapping_template_delete',name=p.name)}}" data-confirm="Delete the custom template “{{p.title}}”? Existing imported records are not changed.">
+                <input type="hidden" name="csrf_token" value="{{csrf_token()}}">
+                <button class="danger small">Delete</button>
+              </form>
+              {% else %}
+              <a class="secondary small" href="{{url_for('mapping_template_new',copy=p.name)}}">Duplicate</a>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="table-empty">No mapping templates found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+<section class="admin-panel">
+  <h2>How extra columns are handled</h2>
+  <ul class="name-list">
+    <li><strong>Mapped to a supported field</strong> — stored in the matching directory column (for example City / Head Office, State, Email).</li>
+    <li><strong>Keep in source record</strong> — kept per workbook row in <code>source_data</code> as a detail field; no database column is added.</li>
+    <li><strong>Do not import</strong> — explicitly ignored by the template. Columns not listed in the template follow the template’s extra-column setting: keep in <code>source_data</code> only (custom default) or ignore. Every unmapped or unexpected column is reported as a warning in the preview.</li>
+  </ul>
+</section>
+{% endblock %}

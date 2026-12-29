@@ -35,6 +35,25 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   setTop();
   window.addEventListener('resize', setTop);
+  // Wide sheets scroll sideways inside their frame; mark available directions for visual cues.
+  const scrollFrames = [...book.querySelectorAll('.xl-table-frame')];
+  const syncScrollFrame = frame => {
+    const scroller = frame.querySelector('.xl-scroll');
+    if (!scroller) return;
+    const max = scroller.scrollWidth - scroller.clientWidth;
+    const scrollable = max > 1;
+    frame.classList.toggle('is-scrollable', scrollable);
+    frame.classList.toggle('can-scroll-left', scrollable && scroller.scrollLeft > 1);
+    frame.classList.toggle('can-scroll-right', scrollable && scroller.scrollLeft < max - 1);
+  };
+  const syncScrollFrames = () => scrollFrames.forEach(frame => {
+    if (frame.offsetParent !== null) syncScrollFrame(frame);
+  });
+  scrollFrames.forEach(frame => {
+    const scroller = frame.querySelector('.xl-scroll');
+    if (scroller) scroller.addEventListener('scroll', () => syncScrollFrame(frame), {passive:true});
+  });
+  window.addEventListener('resize', syncScrollFrames);
   let active = [];
 
   const select = (tab, focus) => {
@@ -48,6 +67,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Keep the selected tab in view when the tab strip scrolls sideways (phones).
     const strip = tab.parentNode;
     if (tab.offsetLeft < strip.scrollLeft || tab.offsetLeft + tab.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = tab.offsetLeft - 8;
+    syncScrollFrames();
     if (focus) tab.focus();
   };
 
@@ -93,6 +113,7 @@ document.addEventListener('DOMContentLoaded', () => {
       || (target && tabs.find(t => document.getElementById(t.getAttribute('aria-controls'))?.contains(target)));
   };
   select(fromHash() || tabs[0]);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(syncScrollFrames);
   window.addEventListener('hashchange', () => { const t = fromHash(); if (t) select(t); });
 });
 

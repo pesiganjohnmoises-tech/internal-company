@@ -72,16 +72,18 @@
       {% set pay_order=['city','state','x_paymentterms','network','x_networkexpiry','x_kycstatus','x_mappingstatus','address'] %}
       {% set pay_fields=[] %}
       {% for key in pay_order %}{% for f in s.fields if f.key==key %}{% set _=pay_fields.append(f) %}{% endfor %}{% endfor %}
-      <div class="xl-scroll">
-        <table class="xl-grid xl-payment" data-copy-block aria-labelledby="sec-payment-title">
-          <tbody>
-            <tr class="xl-head">{% for f in pay_fields %}<th scope="col" data-cell class="field-label">{{f.label}}</th>{% endfor %}</tr>
-            {% for row in s.rows %}
-            {% set row_fields={} %}{% for f in row.fields %}{% set _=row_fields.update({f.key:f}) %}{% endfor %}
-            <tr data-row data-contact-id="{{row.id}}" class="xl-payment-row{{' is-empty' if row.empty}}">{% for f in pay_fields %}{% set cell=row_fields.get(f.key) %}{% if cell %}<td data-cell data-label="{{f.label}}" class="kind-{{cell.kind}}{{' is-empty' if cell.value.empty}}">{{ value(cell.value) }}</td>{% else %}<td data-cell data-label="{{f.label}}" class="is-empty">{{ value({'empty': true}) }}</td>{% endif %}{% endfor %}</tr>
-            {% endfor %}
-          </tbody>
-        </table>
+      <div class="xl-table-frame">
+        <div class="xl-scroll" role="region" tabindex="0" aria-label="Payment term table">
+          <table class="xl-grid xl-payment" data-copy-block aria-labelledby="sec-payment-title">
+            <tbody>
+              <tr class="xl-head">{% for f in pay_fields %}<th scope="col" data-cell class="field-label xl-c-{{f.key}}">{{f.label}}</th>{% endfor %}</tr>
+              {% for row in s.rows %}
+              {% set row_fields={} %}{% for f in row.fields %}{% set _=row_fields.update({f.key:f}) %}{% endfor %}
+              <tr data-row data-contact-id="{{row.id}}" class="xl-payment-row{{' is-empty' if row.empty}}">{% for f in pay_fields %}{% set cell=row_fields.get(f.key) %}{% if cell %}<td data-cell data-label="{{f.label}}" class="xl-c-{{f.key}} kind-{{cell.kind}}{{' is-empty' if cell.value.empty}}">{{ value(cell.value) }}</td>{% else %}<td data-cell data-label="{{f.label}}" class="xl-c-{{f.key}} is-empty">{{ value({'empty': true}) }}</td>{% endif %}{% endfor %}</tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
       </div>
       {% if not s.rows %}<p class="muted">No contact source records for this company.</p>{% endif %}
       {% elif s.groups %}{{ field_grid(s) }}{% endif %}
@@ -117,17 +119,18 @@
       <td class="xl-c-{{key}} is-empty" data-cell data-label="{{label}}"><span class="xl-v">{{ value({'empty': true}) }}</span></td>
       {% endif %}
       {%- endmacro %}
-      <div class="xl-scroll">
-        <table class="xl-grid xl-contacts" id="contact-cards" data-copy-block>
-          <colgroup>{% for k,l in type_cols %}<col class="xl-w-{{k}}">{% endfor %}{% if name_col %}<col class="xl-w-name">{% endif %}{% for k,l in cols %}<col class="xl-w-{{k}}">{% endfor %}{% if notes %}<col class="xl-w-admin">{% endif %}</colgroup>
-          <thead>
-            <tr class="xl-head">
-              {% for k,label in type_cols %}<th scope="col" data-cell>{{label}}</th>{% endfor %}
-              {% if name_col %}<th scope="col" data-cell class="field-label">Name</th>{% endif %}
-              {% for k,label in cols %}<th scope="col" data-cell class="field-label{% if k=='email' %} xl-c-email{% endif %}">{{label}}</th>{% endfor %}
-              {% if notes %}<th scope="col" data-cell>Admin</th>{% endif %}
-            </tr>
-          </thead>
+      <div class="xl-table-frame">
+        <div class="xl-scroll" role="region" tabindex="0" aria-label="Contacts table">
+          <table class="xl-grid xl-contacts" id="contact-cards" data-copy-block>
+            <colgroup>{% for k,l in type_cols %}<col class="xl-w-{{k}}">{% endfor %}{% if name_col %}<col class="xl-w-name">{% endif %}{% for k,l in cols %}<col class="xl-w-{{k}}">{% endfor %}{% if notes %}<col class="xl-w-admin">{% endif %}</colgroup>
+            <thead>
+              <tr class="xl-head">
+                {% for k,label in type_cols %}<th scope="col" data-cell class="xl-c-{{k}}">{{label}}</th>{% endfor %}
+                {% if name_col %}<th scope="col" data-cell class="field-label xl-c-name">Name</th>{% endif %}
+                {% for k,label in cols %}<th scope="col" data-cell class="field-label xl-c-{{k}}">{{label}}</th>{% endfor %}
+                {% if notes %}<th scope="col" data-cell class="xl-c-admin">Admin</th>{% endif %}
+              </tr>
+            </thead>
           <tbody>
             {% for c in detail.contacts %}{% set t=c.by_key.get('contact_type') %}{% set prow=pay_rows.get(c.id) %}
             <tr class="xl-contact-row" data-row data-index="{{loop.index0}}" data-name="{{c.name}}" data-type="{{t.value.text if t and not t.value.empty else ''}}">
@@ -140,7 +143,8 @@
             </tr>
             {% endfor %}
           </tbody>
-        </table>
+          </table>
+        </div>
       </div>
       {% else %}
       <div class="empty compact-empty"><h3>No contacts</h3><p>This company has no contact rows in the source file.</p></div>

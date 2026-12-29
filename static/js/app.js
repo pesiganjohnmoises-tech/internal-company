@@ -1,4 +1,6 @@
 document.addEventListener('DOMContentLoaded', () => {
+  const errorSummary = document.querySelector('[data-error-summary]');
+  if (errorSummary) errorSummary.focus();
   const query = document.getElementById('directory-query');
   if (query && query.value) query.setSelectionRange(query.value.length, query.value.length);
   // Destructive forms carry their own question in data-confirm.

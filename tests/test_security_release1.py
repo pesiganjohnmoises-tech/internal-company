@@ -66,6 +66,7 @@ user=login("kharla","Synthetic-User-Password!")
 profile={"name":"security_test","title":"Synthetic mapping","country":"Synthetic Country",
          "file_pattern":r"mapped\.xlsx$", "columns":[{"header":"Company","field":"company_name","required":True},
                                              {"header":"Name","field":"name"}]}
+(TMP/"utils"/"import_profiles").mkdir(parents=True,exist_ok=True)
 (TMP/"utils/import_profiles/security_test.json").write_text(json.dumps(profile),encoding="utf-8")
 with A.db() as con:
     uid=con.execute("SELECT id FROM users WHERE username='kharla'").fetchone()[0]

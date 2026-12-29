@@ -239,12 +239,15 @@ python tests/test_security_controls.py
 
 This suite copies only application code and assets to a temporary folder. It does not read the existing database, business workbooks, credentials, or logs, and does not call the deployment route. Synthetic test artifacts are retained in the temporary folder printed at completion.
 
-The existing end-to-end checks below copy the current database and data fixtures, so run them only with approved test fixtures:
+GitHub Actions runs the release checks and the synthetic directory, import, and accessibility suites on pull requests and pushes to `main` (`.github/workflows/checks.yml`).
+
+The legacy end-to-end script below copies the current database and expects the seeded demo fixtures, so run it only with approved test fixtures:
 
 ```bash
 python tests/test_app.py
-python tests/test_mapped_import.py
 ```
+
+`tests/test_mapped_import.py` is self-contained and uses synthetic data.
 
 Release history is consolidated in [Version 2 notes](VERSION_2_NOTES.md). Current setup and security instructions are documented in this guide.
 ````

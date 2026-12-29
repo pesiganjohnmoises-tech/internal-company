@@ -1,0 +1,38 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Release and workbook approval checks
+        run: python -B scripts/check_workbook_release.py
+      - name: Directory, import and accessibility checks
+        run: |
+          python tests/test_india_workbook.py
+          python tests/test_table_alignment.py
+          python tests/test_accessibility_styles.py
+          python tests/test_payment_fields.py
+          python tests/test_contact_copy_buttons.py
+          python tests/test_contact_layout.py
+          python tests/test_search_summary.py
+          python tests/test_search_fields.py
+          python tests/test_sales_visibility.py
+          python tests/test_mapped_import.py
+          python tests/test_mapping_templates.py

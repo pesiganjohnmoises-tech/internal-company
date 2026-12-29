@@ -28,6 +28,7 @@ class ImportHistoryTests(unittest.TestCase):
         self.pending.write_bytes(self.path.read_bytes())
     def mapped(self,client):
         p={"name":"history_test","title":"Synthetic history","country":self.country,"header_row":1,"columns":[{"header":"Company","field":"company_name","required":True},{"header":"Name","field":"name"}]}
+        (TMP/"utils/import_profiles").mkdir(parents=True,exist_ok=True)
         (TMP/"utils/import_profiles/history_test.json").write_text(json.dumps(p))
         plan=A.profile_import.analyze(self.pending,A.DB,p,mode="update")
         return client.post("/admin/imports/mapped/history_test/confirm",data={"csrf_token":self.token(client),"pending":self.pending.name,"plan":plan["hash"],"mode":"update"})

@@ -21,6 +21,20 @@ os.environ.update(SECRET_KEY="synthetic-mapping-template-test-key",ADMIN_PASSWOR
                   APP_ENV="development",CLIENT_IP_HEADER="",TRUSTED_PROXY_CIDRS="",COOKIE_SECURE="0",
                   MFA_ENABLED="0",MFA_ENROLLMENT_ENABLED="0",MFA_ENCRYPTION_KEY="",MFA_ENCRYPTION_KEY_FILE="",
                   DEPLOY_SECRET="")
+(TMP/"utils"/"import_profiles").mkdir(parents=True,exist_ok=True)
+(TMP/"utils"/"import_profiles"/"sample_builtin.json").write_text(json.dumps({
+    "name":"sample_builtin","title":"Sample built-in workbook","description":"Test-only built-in profile.",
+    "file_pattern":"^sample_builtin\\.xlsx$","country":"India","header_row":1,"unknown_columns":"drop",
+    "columns":[
+        {"header":"Company Name Entity","field":"company_name","required":True},
+        {"header":"Country","field":"country","check":"country"},
+        {"header":"State","field":"state","check":"state"},
+        {"header":"Head Office","field":"city","check":"city"},
+        {"header":"Branches","keep":True},
+        {"header":"Website","keep":True},
+        {"header":"KYC Status","keep":True,"convert":{"Done":"Y","Pending":"N"}},
+        {"header":"Mapping Status","keep":True,"convert":{"Done":"Y","Pending":"N"}}],
+    "legal_suffixes":["pvt","private","ltd","limited"],"states":["Maharashtra","Karnataka"]}),encoding="utf-8")
 os.chdir(TMP); sys.path.insert(0,str(TMP))
 A=importlib.import_module("app")
 from utils import profile_import as P
@@ -77,18 +91,18 @@ rowsA=[["Acme Exports Pvt Ltd","India","Maharashtra","Mumbai","Asha Rao","asha@e
        ["Beta Traders","India","Karnataka","Bengaluru","Ravi Kumar","ravi@example.com","+91 9123456789","Pending","Chennai","Call before noon"]]
 bytesA=xlsx_bytes(headersA,rowsA)
 
-# --- 1. Existing India Trial profile remains intact and built-in is read-only ------------------------
-trial=P.load_profile("india_trial"); trial_cols={c["header"]:c for c in trial["columns"]}
-check("India Trial keeps its Done/Pending conversion and detail columns",
+# --- 1. Existing Sample built-in profile remains intact and built-in is read-only ------------------------
+trial=P.load_profile("sample_builtin"); trial_cols={c["header"]:c for c in trial["columns"]}
+check("Sample built-in keeps its Done/Pending conversion and detail columns",
       trial_cols["KYC Status"].get("convert")=={"Done":"Y","Pending":"N"}
       and trial_cols["Mapping Status"].get("convert")=={"Done":"Y","Pending":"N"}
       and trial_cols["Head Office"].get("field")=="city" and trial_cols["Branches"].get("keep")
       and trial_cols["Website"].get("keep"))
 before=db_snapshot()
-edit_builtin=adm.get("/admin/imports/templates/india_trial/edit",follow_redirects=True)
+edit_builtin=adm.get("/admin/imports/templates/sample_builtin/edit",follow_redirects=True)
 check("built-in template edit is redirected to an editable duplicate",edit_builtin.status_code==200 and "Duplicate mapping template" in html(edit_builtin))
-delete_builtin=adm.post("/admin/imports/templates/india_trial/delete",follow_redirects=True)
-check("built-in template cannot be deleted",delete_builtin.status_code==200 and P.is_builtin("india_trial") and "Built-in templates cannot be deleted" in html(delete_builtin))
+delete_builtin=adm.post("/admin/imports/templates/sample_builtin/delete",follow_redirects=True)
+check("built-in template cannot be deleted",delete_builtin.status_code==200 and P.is_builtin("sample_builtin") and "Built-in templates cannot be deleted" in html(delete_builtin))
 
 # --- 2. Detect columns and show sample values --------------------------------------------------------
 page=adm.get("/admin/imports/templates/new").data.decode()
@@ -129,7 +143,7 @@ check("saved template maps fields, keeps detail columns, ignores unmapped column
       and saved_cols["Extra Notes"].get("ignored") and saved["unknown_columns"]=="keep")
 check("template is listed and persisted for reload",P.is_custom("partner_workbook") and P.load_profile("partner_workbook")["title"]=="Partner workbook")
 listing=adm.get("/admin/imports/templates").data.decode()
-check("mapping templates page lists built-in and custom templates","India Trial workbook" in listing and "Partner workbook" in listing and "Custom" in listing)
+check("mapping templates page lists built-in and custom templates","Sample built-in workbook" in listing and "Partner workbook" in listing and "Custom" in listing)
 imports_page=adm.get("/admin/imports").data.decode()
 check("imports page shows the custom template mapped-upload panel",
       'action="/admin/imports/mapped/partner_workbook/upload"' in imports_page and "Partner workbook" in imports_page)
@@ -226,13 +240,13 @@ check("no database schema change was needed for templates",
               [r["name"] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")]))
 con.close()
 
-# --- 9. Copying built-in India Trial keeps its special transformations -------------------------------
-copy_page=adm.get("/admin/imports/templates/new?copy=india_trial").data.decode()
-check("duplicating India Trial pre-fills its conversions and fields","converts Done→Y, Pending→N" in copy_page and "Head Office" in copy_page)
+# --- 9. Copying built-in Sample built-in keeps its special transformations -------------------------------
+copy_page=adm.get("/admin/imports/templates/new?copy=sample_builtin").data.decode()
+check("duplicating Sample built-in pre-fills its conversions and fields","converts Done→Y, Pending→N" in copy_page and "Head Office" in copy_page)
 r=adm.post("/admin/imports/templates/save",data=save_form(
     {"Company Name Entity":"company_name","KYC Status":P.KEEP_TARGET,"Mapping Status":P.KEEP_TARGET},
-    ["Company Name Entity","KYC Status","Mapping Status"],title="India Trial copy",name="india_trial_copy",copy_source="india_trial"))
-copy_prof=P.load_profile("india_trial_copy"); copy_cols={c["header"]:c for c in copy_prof["columns"]}
+    ["Company Name Entity","KYC Status","Mapping Status"],title="Sample built-in copy",name="sample_builtin_copy",copy_source="sample_builtin"))
+copy_prof=P.load_profile("sample_builtin_copy"); copy_cols={c["header"]:c for c in copy_prof["columns"]}
 check("duplicated template preserves Done/Pending conversions and state/legal-suffix settings",
       copy_cols["KYC Status"].get("convert")=={"Done":"Y","Pending":"N"}
       and copy_cols["Mapping Status"].get("convert")=={"Done":"Y","Pending":"N"}
@@ -243,12 +257,12 @@ synthetic_copy=io.BytesIO(xlsx_bytes(["Company Name Entity","KYC Status","Mappin
 copy_path=TMP/"imports"/"copy_trial.xlsx"; copy_path.write_bytes(synthetic_copy.getvalue())
 cp=P.analyze(copy_path,A.DB,copy_prof)
 copy_src=[json.loads(r["source"]) for r in cp["rows"]]
-check("copied India Trial template converts statuses correctly",
+check("copied Sample built-in template converts statuses correctly",
       copy_src[0]["KYC Status"]=="Y" and copy_src[0]["Mapping Status"]=="N" and copy_src[1]["KYC Status"]=="Other")
 
 # --- 10. Template lifecycle safety: delete custom only, reject traversal/non-admin -------------------
-r=adm.post("/admin/imports/templates/india_trial_copy/delete")
-check("deleting a custom template removes only its JSON file",r.status_code==302 and not P.is_custom("india_trial_copy") and P.is_builtin("india_trial"))
+r=adm.post("/admin/imports/templates/sample_builtin_copy/delete")
+check("deleting a custom template removes only its JSON file",r.status_code==302 and not P.is_custom("sample_builtin_copy") and P.is_builtin("sample_builtin"))
 bad_name=save_form(targets_base,headersA,name="../escape",title="Escape")
 r=adm.post("/admin/imports/templates/save",data=bad_name)
 check("unsafe template ids are rejected",r.status_code==200 and "lowercase letters, digits or underscores" in html(r)

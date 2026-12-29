@@ -243,6 +243,8 @@ td.nowrap,.nowrap{white-space:nowrap;overflow-wrap:normal}
 .result-row:last-child{border-bottom:0}
 .result-row:hover{background:var(--hover)}
 .result-main{display:flex;flex-direction:column;gap:4px;min-width:0;text-decoration:none;color:var(--ink)}
+.result-heading{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-width:0}
+.result-heading>.status-item{font-size:12.5px;font-weight:600}
 .result-name{font-size:15px;font-weight:600;overflow-wrap:anywhere}
 .result-main:hover .result-name{color:var(--brand)}
 .result-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:12.5px;color:var(--muted)}
@@ -264,7 +266,9 @@ td.nowrap,.nowrap{white-space:nowrap;overflow-wrap:normal}
 .company-top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
 .company-title{min-width:0;flex:1 1 420px}
 .company-title .eyebrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:var(--muted);letter-spacing:.4px;text-transform:none;font-size:12.5px}
-.company-title h1{font:700 clamp(22px,2.8vw,28px)/1.2 var(--font-head);letter-spacing:-.02em;margin:6px 0 4px;overflow-wrap:anywhere}
+.company-heading{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:6px 0 4px}
+.company-heading-status{font-size:12.5px;font-weight:600}
+.company-heading h1{font:700 clamp(22px,2.8vw,28px)/1.2 var(--font-head);letter-spacing:-.02em;margin:0;overflow-wrap:anywhere}
 .company-alias,.company-agent{margin:0 0 6px;font-size:13px;color:var(--muted)}
 .company-title .status-line{margin-top:8px}
 .admin-meta{margin:2px 0 0;font:12px var(--mono);color:var(--muted);background:var(--surface-2);border:1px solid var(--line-2);border-radius:var(--r-sm);padding:5px 9px}
@@ -318,7 +322,8 @@ td.nowrap,.nowrap{white-space:nowrap;overflow-wrap:normal}
 .xl-payment td[data-label="Network"]{min-width:60px}
 .xl-payment td[data-label="Network Expiry"]{min-width:130px}
 .xl-payment td[data-label="KYC Status"],.xl-payment td[data-label="Mapping Status"]{min-width:90px}
-.xl-grid.xl-payment td[data-label="City and state"]{min-width:140px;text-align:left}
+.xl-grid.xl-payment td[data-label="City"]{min-width:95px;text-align:left}
+.xl-grid.xl-payment td[data-label="State"]{min-width:120px;text-align:left}
 /* The label column stays in view while scrolling sideways. */
 .xl-grid .field-label{min-width:150px;width:24%;color:var(--ink-2);font-weight:600}
 .xl-grid tbody tr:hover>td,.xl-grid tbody tr:hover>th{background:var(--grid-hover)}
@@ -354,7 +359,8 @@ td.nowrap,.nowrap{white-space:nowrap;overflow-wrap:normal}
 .xl-contacts .xl-c-job_position{min-width:150px}
 .xl-contacts .xl-c-phone{min-width:150px}
 .xl-contacts .xl-c-landline_no{min-width:140px}
-.xl-contacts .xl-c-city_state{min-width:150px}
+.xl-contacts .xl-c-city{min-width:100px}
+.xl-contacts .xl-c-state{min-width:120px}
 .xl-contacts .xl-c-x_paymentterms{min-width:110px}
 .xl-contacts .xl-c-network{min-width:90px}
 .xl-contacts .xl-c-x_networkexpiry{min-width:125px}

@@ -3,7 +3,7 @@
 Run from the project folder:  python tests/test_app.py
 The project (including directory.db) is copied to a temporary folder first; real data is never touched.
 """
-import os, sys, shutil, sqlite3, tempfile, importlib, ipaddress
+import os, sys, shutil, sqlite3, tempfile, importlib, ipaddress, json
 from pathlib import Path
 
 SRC=Path(__file__).resolve().parent.parent
@@ -12,6 +12,11 @@ for name in ("app.py","utils","templates","static","data","directory.db"):
     p=SRC/name
     if p.is_dir(): shutil.copytree(p,TMP/name,ignore=shutil.ignore_patterns("__pycache__"))
     elif p.exists(): shutil.copy2(p,TMP/name)
+(TMP/"utils"/"import_profiles").mkdir(parents=True,exist_ok=True)
+(TMP/"utils"/"import_profiles"/"sample_app.json").write_text(json.dumps({
+    "name":"sample_app","title":"Sample app workbook","description":"Test-only mapped profile.",
+    "file_pattern":"^sample_app([ _-]*(\\(\\d+\\)|\\d+|copy))*\\.xlsx$","country":"India","header_row":1,
+    "unknown_columns":"drop","columns":[{"header":"Company Name Entity","field":"company_name","required":True}]}),encoding="utf-8")
 sys.path.insert(0,str(TMP)); os.chdir(TMP)
 from werkzeug.security import generate_password_hash
 from openpyxl import load_workbook
@@ -598,7 +603,7 @@ check("company: General information, Contact information, Payment term tabs in t
 check("company: contacts table sits on the Contact information sheet",h.index('id="sec-contact"')<h.index('id="sec-contacts"')<h.index('id="sec-payment"'))
 gen=h[h.index('id="sec-general"'):h.index('id="sec-contact"')]; pay=h[h.index('id="sec-payment"'):]
 check("company: general sheet shows only Agent and Location",[l for l in re.findall(r'class="field-label">([^<]*)<',gen)][:6]==["Company Name Entity","Alias","Country","State","City","Agent ID Final"] and "Agent Status" not in re.findall(r'class="field-label">([^<]*)<',gen) and "Source of Agent" not in re.findall(r'class="field-label">([^<]*)<',gen))
-check("company: payment sheet columns follow the requested order",re.findall(r'class="field-label">([^<]*)<',pay)[:6]==["City and state","Payment Terms","Network","Network Expiry","KYC Status","Mapping Status"])
+check("company: payment sheet columns follow the requested order",re.findall(r'class="field-label">([^<]*)<',pay)[:6]==["City","State","Payment Terms","Network","Network Expiry","KYC Status"])
 check("company: payment has one row per contact",pay.count('class="xl-payment-row')==q("SELECT COUNT(*) FROM contacts WHERE company_id=?",st_id))
 check("company: every tab has its panel",len(tabs)==h.count('role="tabpanel"'))
 check("company: sheets are spreadsheet grids, one row per contact",'class="xl-grid xl-fields"' in h and 'class="xl-grid xl-contacts"' in h and h.count('class="xl-contact-row"')==q("SELECT COUNT(*) FROM contacts WHERE company_id=?",st_id))
@@ -658,15 +663,15 @@ check("delete country: contacts and access rows go too",q("SELECT COUNT(*) FROM 
 check("delete country: backup written first",len(set(A.BACKUPS.glob("*-Zz-Delete-Test-delete.db"))-bk)==1)
 check("delete country: other countries unchanged",[tuple(r) for r in others()]==before)
 check("delete country: logged","deleted country Zz Delete Test" in (TMP/"app.log").read_text(encoding="utf-8",errors="ignore"))
-# A workbook with a mapped profile can't create a country named after the file (indiav2.xlsx → "Indiav").
+# A workbook with a mapped profile can't create a country named after the file (sample_app.xlsx → "Indiav").
 import io
 n_before=q("SELECT COUNT(*) FROM countries")
-r=adm.post("/admin/imports",data={"file":(io.BytesIO((TMP/"data/singapore.xlsx").read_bytes()),"indiav2.xlsx")},content_type="multipart/form-data",follow_redirects=True).data.decode()
-check("standard upload of a mapped-profile file is refused without override","has its own mapped import" in r and not list((TMP/"imports").glob("*_indiav2.xlsx")))
-r=adm.post("/admin/imports",data={"file":(io.BytesIO((TMP/"data/singapore.xlsx").read_bytes()),"indiav2.xlsx"),"country":"Singapore"},content_type="multipart/form-data").data.decode()
+r=adm.post("/admin/imports",data={"file":(io.BytesIO((TMP/"data/singapore.xlsx").read_bytes()),"sample_app.xlsx")},content_type="multipart/form-data",follow_redirects=True).data.decode()
+check("standard upload of a mapped-profile file is refused without override","has its own mapped import" in r and not list((TMP/"imports").glob("*_sample_app.xlsx")))
+r=adm.post("/admin/imports",data={"file":(io.BytesIO((TMP/"data/singapore.xlsx").read_bytes()),"sample_app.xlsx"),"country":"Singapore"},content_type="multipart/form-data").data.decode()
 check("standard upload with a Country override still previews","Singapore" in r and "has its own mapped import" not in r.split("<main")[1][:400])
-adm.post("/admin/imports/discard",data={"pending":(list((TMP/"imports").glob("*_indiav2.xlsx")) or [Path("x")])[0].name})
-check("data/ seed of a mapped-profile file is refused",(not (TMP/"data/indiav2.xlsx").exists()) or ("has its own mapped import" in adm.post("/admin/imports/seed",data={"filename":"indiav2.xlsx"},follow_redirects=True).data.decode() and q("SELECT COUNT(*) FROM countries")==n_before))
+adm.post("/admin/imports/discard",data={"pending":(list((TMP/"imports").glob("*_sample_app.xlsx")) or [Path("x")])[0].name})
+check("data/ seed of a mapped-profile file is refused",(not (TMP/"data/sample_app.xlsx").exists()) or ("has its own mapped import" in adm.post("/admin/imports/seed",data={"filename":"sample_app.xlsx"},follow_redirects=True).data.decode() and q("SELECT COUNT(*) FROM countries")==n_before))
 # An unclosed brace silently drops every later rule (login, admin, mobile layouts).
 css=re.sub(r"/\*.*?\*/","",(Path(__file__).resolve().parent.parent/"static/css/style.css").read_text(encoding="utf-8"),flags=re.S)
 check("style.css: braces are balanced",css.count("{")==css.count("}"))

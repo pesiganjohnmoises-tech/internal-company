@@ -1372,7 +1372,8 @@ def imports_page():
                            builtin_names={p["name"] for p in profiles if profile_import.is_builtin(p["name"])})
 def mapped_refusal(filename):
     """Workbooks with a mapped import profile go through it: the standard import would name a country
-    after the file (indiav2.xlsx → "Indiav"). Uploads with a Country override are not refused."""
+    after the file (for example, a mapped workbook named for its layout) instead of the country.
+    Uploads with a Country override are not refused."""
     p=profile_import.profile_for(filename)
     if p: flash(f"{filename} has its own mapped import; use Mapped import below.","error")
     return p

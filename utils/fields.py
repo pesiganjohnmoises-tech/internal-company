@@ -13,25 +13,25 @@ SECTIONS=[("general","General information"),("contact","Contact information"),("
 # Columns describing the person on a row; everything else describes the company.
 CONTACT_FIELDS=("name","contact_type","job_position","email","phone","landline_no","address")
 # Order of the contact rows on the company page (Name is placed by the template, after Contact Type).
-CONTACT_ORDER=["contact_type","name","job_position","email","phone","landline_no","address","x_sourceofagent","x_notes"]
-# Per-contact columns of the indiav2 layout: shown after the street address even when every contact leaves them blank.
+CONTACT_ORDER=["contact_type","name","job_position","email","phone","landline_no","city","state","address","x_sourceofagent","x_notes"]
+# Per-contact columns of the current India layout: shown after the street address even when every contact leaves them blank.
 CONTACT_EXTRA=[("x_sourceofagent","Source of Agent"),("x_notes","Notes")]
 MAPPED_SECTIONS={"company_name":"general","country":"general","state":"general","city":"general","address":"contact","network":"payment"}
 # Unmapped XLSX columns keyed by norm(header).
 EXTRA_SECTIONS={"agentidfinal":"general","alias":"general","agentstatus":"general","sourceofagent":"general",
-                "branches":"general","website":"general",
+                "headoffice":"general","branches":"general","website":"general",
                 "kgsales":"contact","pcsales":"contact","tisales":"contact","kwsales":"contact",
                 "paymentterms":"payment","networkexpiry":"payment","kycstatus":"payment","mappingstatus":"payment"}
 # Cards within a section, in display order; fields not listed follow in workbook order under "Other details".
-SECTION_GROUPS={"general":[("Agent",["company_name","x_alias"]),("Location",["country","state","city","x_branches","x_website"])],
+SECTION_GROUPS={"general":[("Agent",["company_name","x_alias"]),("Location",["country","state","city","x_headoffice","x_branches","x_website"])],
                 "contact":[],
-                "payment":[("Payment",["x_paymentterms","network","x_networkexpiry","address","city_state","x_kycstatus","x_mappingstatus"])]}
+                "payment":[("Payment",["x_paymentterms","network","x_networkexpiry","address","city","state","x_kycstatus","x_mappingstatus"])]}
 # Agent Status stays in the company header; Source of Agent stays in the contact rows.
 GENERAL_HIDDEN_FIELDS={"x_agentstatus","x_sourceofagent"}
 # The Contact Information tab starts with the Contacts table; these fields stay in the header/other tabs.
 CONTACT_HIDDEN_FIELDS={"x_kgsales","x_pcsales","x_tisales","x_kwsales","address"}
 PAYMENT_FIELDS=[("x_paymentterms","Payment Terms"),("network","Network"),("x_networkexpiry","Network Expiry"),
-                ("address","Street address"),("city_state","City and state"),("x_kycstatus","KYC Status"),("x_mappingstatus","Mapping Status")]
+                ("address","Street address"),("city","City"),("state","State"),("x_kycstatus","KYC Status"),("x_mappingstatus","Mapping Status")]
 EXPIRY_SOON_DAYS=90  # expiry within this many days is flagged (company page, results, admin overview)
 # "Street" (and other address aliases) is presented as Street address; the XLSX header is kept as a hint.
 LABELS={"address":"Street address",
@@ -162,8 +162,7 @@ def build_company_detail(company,contacts,can_view):
         hidden=GENERAL_HIDDEN_FIELDS if sid=="general" else CONTACT_HIDDEN_FIELDS if sid=="contact" else set()
         fields=[company_fields[k] for k,h in company_cols if section_for(k)==sid and k not in hidden]
         if sid=="payment":
-            fields=[field(k,label,None) for k,label in PAYMENT_FIELDS
-                    if ((can_view("city") or can_view("state")) if k=="city_state" else can_view(k))]
+            fields=[field(k,label,None) for k,label in PAYMENT_FIELDS if can_view(k)]
         groups=[]; placed=set()
         for gtitle,keys in SECTION_GROUPS.get(sid,[]):
             got=[f for k in keys for f in fields if f["key"]==k]
@@ -193,11 +192,7 @@ def build_company_detail(company,contacts,can_view):
                 return row.get(row_heads.get(key))
             payment_fields=[]
             for f in payment_section["fields"]:
-                key=f["key"]
-                if key=="city_state":
-                    parts=[row_value(k) for k in ("city","state") if can_view(k)]
-                    val=", ".join(str(v).strip() for v in parts if not is_empty(v))
-                else: val=row_value(key)
+                key=f["key"]; val=row_value(key)
                 if key=="address" and isinstance(val,str):
                     val=re.sub(r"[ \t]*[\r\n]+[ \t]*"," ",val)
                 payment_fields.append(field(key,f["label"],val))

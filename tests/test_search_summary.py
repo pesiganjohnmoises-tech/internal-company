@@ -35,5 +35,9 @@ class SearchSummaryTest(unittest.TestCase):
             self.assertIn(text,html)
         for text in ('HiddenCity','HiddenState','OLO','class="cc"','Network:','expiry-summary'):
             self.assertNotIn(text,html)
+        # Agent Status sits before the name; KYC and expiry remain in the status line below it.
+        self.assertLess(html.index('>Active<'),html.index('class="result-name"'))
+        self.assertGreater(html.index('KYC Pending'),html.index('class="result-name"'))
+        self.assertGreater(html.index('Network expires in 74 days'),html.index('class="result-name"'))
 
 if __name__=='__main__': unittest.main()

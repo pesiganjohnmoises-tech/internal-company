@@ -14,10 +14,13 @@
   <div class="company-top">
     <div class="company-title">
       <p class="eyebrow"><span class="cc">{{code}}</span> {{company.country}}{% if agent_id %} · <span class="ref">{{agent_id}}</span>{% endif %}</p>
-      <h1>{{company.company_name if can_name else 'Company record'}}</h1>
       {% set agent_status=h.x_agentstatus %}
       {% set agent_class=agent_status_class(agent_status.value.text) if agent_status else '' %}
-      <p class="company-agent">{% if agent_class %}<span class="status-item {{agent_class}}">{{agent_status.value.text}}</span>{% elif agent_status %}{{agent_status.value.text}}{% else %}Not set{% endif %}</p>
+      <div class="company-heading">
+        {% if agent_status and not agent_status.value.empty %}{% if agent_class %}<span class="status-item {{agent_class}} company-heading-status">{{agent_status.value.text}}</span>{% else %}<span class="company-heading-status">{{agent_status.value.text}}</span>{% endif %}{% endif %}
+        <h1>{{company.company_name if can_name else 'Company record'}}</h1>
+      </div>
+      {% if not agent_status or agent_status.value.empty %}<p class="company-agent">Not set</p>{% endif %}
       {% if h.x_alias %}<p class="company-alias">Also known as {{h.x_alias.value.text}}</p>{% endif %}
     </div>
     {% if user.role=='ADMIN' %}
@@ -66,7 +69,7 @@
     <section class="sheet-panel detail-card{{' contacts-section' if s.id=='contact'}}" id="sec-{{s.id}}" role="tabpanel" aria-labelledby="tab-{{s.id}}">
       <h2 class="sheet-caption" id="sec-{{s.id}}-title">{{s.title}}{% if s.id!='contact' %} <span class="section-count">{% if s.id=='payment' %}{{s.rows|length}} rows{% else %}{{s.filled}} of {{s.fields|length}} provided{% endif %}</span>{% endif %}</h2>
       {% if s.id=='payment' %}
-      {% set pay_order=['city_state','x_paymentterms','network','x_networkexpiry','x_kycstatus','x_mappingstatus','address'] %}
+      {% set pay_order=['city','state','x_paymentterms','network','x_networkexpiry','x_kycstatus','x_mappingstatus','address'] %}
       {% set pay_fields=[] %}
       {% for key in pay_order %}{% for f in s.fields if f.key==key %}{% set _=pay_fields.append(f) %}{% endfor %}{% endfor %}
       <div class="xl-scroll">
@@ -86,12 +89,12 @@
       <h3 class="xl-title" id="sec-contacts">Contacts <span class="count">{{detail.contacts|length}}</span> <span class="xl-hint">one row per contact</span>{% if detail.contacts %}<button type="button" class="secondary sheet-copy" id="contacts-copy" title="Copy contacts; paste straight into Excel" aria-label="Copy contacts; paste straight into Excel">{{icon('copy',15)}} <span>Copy</span></button>{% endif %}</h3>
       {% if detail.contacts %}
       {# One contact per row. Name is placed after Contact Type; the other columns follow the fixed
-         display order below. City/State and the payment columns come from the per-contact Payment Term
+         display order below. City, State and the payment columns come from the per-contact Payment Term
          rows, which are already filtered by the same field permissions. #}
       {% set pay=detail.sections|selectattr('id','equalto','payment')|first %}
       {% set pay_rows={} %}
       {% if pay %}{% for r in pay.rows %}{% set _=pay_rows.update({r.id:r}) %}{% endfor %}{% endif %}
-      {% set order=['contact_type','name','job_position','email','phone','landline_no','city_state','x_paymentterms','network','x_networkexpiry','x_kycstatus','x_mappingstatus','address','x_sourceofagent','x_notes'] %}
+      {% set order=['contact_type','name','job_position','email','phone','landline_no','city','state','x_paymentterms','network','x_networkexpiry','x_kycstatus','x_mappingstatus','address','x_sourceofagent','x_notes'] %}
       {% set labels={} %}
       {% for f in detail.contacts[0].fields %}{% set _=labels.update({f.key:f.label}) %}{% endfor %}
       {% for k,label in detail.contact_columns %}{% set _=labels.update({k:label}) %}{% endfor %}
@@ -109,7 +112,7 @@
       {% set f=c.by_key.get(key) %}
       {% if not f and prow %}{% set f=prow.fields|selectattr('key','equalto',key)|first %}{% endif %}
       {% if f %}
-      <td class="xl-c-{{key}} kind-{{f.kind}}{{' is-empty' if f.value.empty}}" data-cell data-label="{{label}}"><span class="xl-v">{{ value(f.value) }}{% if not f.value.empty and (f.kind in ('email','phone') or key in ('city_state','address')) %}<button type="button" class="icon-btn" data-copy="{{f.value.links|map('first')|join(', ') if f.value.links else f.value.text}}" aria-label="Copy {{label|lower}} of {{c.name}}">{{icon('copy',13)}}</button>{% endif %}</span></td>
+      <td class="xl-c-{{key}} kind-{{f.kind}}{{' is-empty' if f.value.empty}}" data-cell data-label="{{label}}"><span class="xl-v">{{ value(f.value) }}{% if not f.value.empty and (f.kind in ('email','phone') or key in ('city','state','address')) %}<button type="button" class="icon-btn" data-copy="{{f.value.links|map('first')|join(', ') if f.value.links else f.value.text}}" aria-label="Copy {{label|lower}} of {{c.name}}">{{icon('copy',13)}}</button>{% endif %}</span></td>
       {% else %}
       <td class="xl-c-{{key}} is-empty" data-cell data-label="{{label}}"><span class="xl-v">{{ value({'empty': true}) }}</span></td>
       {% endif %}

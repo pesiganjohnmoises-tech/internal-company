@@ -34,8 +34,10 @@ class ContactCopyButtonTest(unittest.TestCase):
         html,general,contact=self.render([self.contact(1,'Long Synthetic Name')])
         self.assertIn('data-copy="Long Synthetic Name"',contact)
         self.assertIn('aria-label="Copy name of Long Synthetic Name"',contact)
-        self.assertIn('data-copy="Mumbai, Maharashtra"',contact)
-        self.assertIn('aria-label="Copy city and state of Long Synthetic Name"',contact)
+        self.assertIn('data-copy="Mumbai"',contact)
+        self.assertIn('aria-label="Copy city of Long Synthetic Name"',contact)
+        self.assertIn('data-copy="Maharashtra"',contact)
+        self.assertIn('aria-label="Copy state of Long Synthetic Name"',contact)
         self.assertIn('data-copy="12 Test Street"',contact)
         self.assertIn('aria-label="Copy street address of Long Synthetic Name"',contact)
         # Existing behaviour: email and phone keep their copy buttons.
@@ -50,8 +52,9 @@ class ContactCopyButtonTest(unittest.TestCase):
         html,general,contact=self.render([self.contact(2,None)])
         self.assertIn('class="unnamed">Contact 1</strong>',contact)
         self.assertNotIn('data-copy="Contact 1"',contact)
-        # City/State and Address still copy for the unnamed row.
-        self.assertIn('data-copy="Mumbai, Maharashtra"',contact)
+        # City, State and Address still copy for the unnamed row.
+        self.assertIn('data-copy="Mumbai"',contact)
+        self.assertIn('data-copy="Maharashtra"',contact)
         self.assertIn('data-copy="12 Test Street"',contact)
 
 if __name__=='__main__': unittest.main()

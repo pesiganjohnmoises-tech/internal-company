@@ -17,8 +17,8 @@
       {% set agent_status=h.x_agentstatus %}
       {% set agent_class=agent_status_class(agent_status.value.text) if agent_status else '' %}
       <div class="company-heading">
-        {% if agent_status and not agent_status.value.empty %}{% if agent_class %}<span class="status-item {{agent_class}} company-heading-status">{{agent_status.value.text}}</span>{% else %}<span class="company-heading-status">{{agent_status.value.text}}</span>{% endif %}{% endif %}
         <h1>{{company.company_name if can_name else 'Company record'}}</h1>
+        {% if agent_status and not agent_status.value.empty %}{% if agent_class %}<span class="status-item {{agent_class}} company-heading-status">{{agent_status.value.text}}</span>{% else %}<span class="company-heading-status">{{agent_status.value.text}}</span>{% endif %}{% endif %}
       </div>
       {% if not agent_status or agent_status.value.empty %}<p class="company-agent">Not set</p>{% endif %}
       {% if h.x_alias %}<p class="company-alias">Also known as {{h.x_alias.value.text}}</p>{% endif %}

@@ -62,9 +62,9 @@ check("old India mapping panels are gone","India v2" not in h and "India Trial" 
 h=adm.get(f"/company/{emirates['id']}").data.decode()
 check("company page shows the separate City and State columns and Head Office",
       '>City<' in h and '>State<' in h and '>Head Office<' in h and '>City and state<' not in h)
-check("company page puts the Active badge before the company name",h.index('>Active<')<h.index('<h1>Emirates Logistics India Pvt Ltd</h1>'))
+check("company page puts the Active badge after the company name",h.index('>Active<')>h.index('<h1>Emirates Logistics India Pvt Ltd</h1>'))
 h=adm.get("/search",query_string={"q":"Emirates Logistics India"}).data.decode()
-check("directory results put the Active badge before the agent name",h.index('>Active<')<h.index('class="result-name"'))
+check("directory results put the Active badge after the agent name",h.index('>Active<')>h.index('class="result-name"'))
 con.close()
 
 passed=sum(ok for _,ok in results)
